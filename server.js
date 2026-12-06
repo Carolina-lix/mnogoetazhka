@@ -18,8 +18,28 @@ const artists = JSON.parse(fs.readFileSync(path.join(__dirname, 'songs.json'), '
 const songMap = {};
 artists.forEach(a => a.songs.forEach(s => { songMap[s.id] = { ...s, artist: a.artist, match: a.match || [a.artist] }; }));
 
+// Хранилище писем. Если заданы переменные UPSTASH_REDIS_REST_URL и UPSTASH_REDIS_REST_TOKEN,
+// письма хранятся в бесплатной онлайн-базе Upstash Redis (переживают перезапуск хостинга).
+// Иначе они лежат в файле data.json рядом с сервером.
+const REDIS_URL = (process.env.UPSTASH_REDIS_REST_URL || '').replace(/\/$/, '');
+const REDIS_TOKEN = process.env.UPSTASH_REDIS_REST_TOKEN || '';
+const REMOTE = !!(REDIS_URL && REDIS_TOKEN);
+const REDIS_KEY = process.env.REDIS_KEY || 'mnogoetazhka:db';
+
+async function redis(...command) {
+  const r = await fetch(REDIS_URL, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${REDIS_TOKEN}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(command),
+    signal: AbortSignal.timeout(8000)
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || `Redis HTTP ${r.status}`);
+  return j.result;
+}
+
 let db = {};
-try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { db = {}; }
+if (!REMOTE) { try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { db = {}; } }
 let previews = {};
 try { previews = JSON.parse(fs.readFileSync(PREVIEW_FILE, 'utf8')); } catch { previews = {}; }
 
@@ -27,7 +47,21 @@ function atomicWrite(file, obj) {
   fs.writeFileSync(file + '.tmp', JSON.stringify(obj, null, 1));
   fs.renameSync(file + '.tmp', file);
 }
-const save = () => atomicWrite(DATA_FILE, db);
+// Сохранение: пишем самую свежую версию, лишние записи подряд склеиваются.
+let saving = false, saveAgain = false;
+async function persist() {
+  if (saving) { saveAgain = true; return; }
+  saving = true;
+  try {
+    do {
+      saveAgain = false;
+      if (REMOTE) await redis('SET', REDIS_KEY, JSON.stringify(db));
+      else atomicWrite(DATA_FILE, db);
+    } while (saveAgain);
+  } catch (e) { console.error('Не удалось сохранить:', e.message); }
+  finally { saving = false; }
+}
+const save = () => { persist(); };
 const hash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
 
 const pub = a => ({
@@ -232,8 +266,23 @@ function serveStatic(req, res, url) {
   });
 }
 
-http.createServer((req, res) => {
+const server = http.createServer((req, res) => {
   const url = req.url || '/';
   if (url.startsWith('/api/')) api(req, res, url.split('?')[0]).catch(() => send(res, 500, { error: 'server error' }));
   else serveStatic(req, res, url);
-}).listen(PORT, () => console.log(`Дом открыт: http://localhost:${PORT}`));
+});
+
+(async () => {
+  if (REMOTE) {
+    try {
+      const raw = await redis('GET', REDIS_KEY);
+      db = raw ? JSON.parse(raw) : {};
+      console.log(`Письма загружены из Upstash: ${Object.keys(db).length} кв.`);
+    } catch (e) {
+      // без базы лучше не стартовать, иначе первое же сохранение затрёт старые письма
+      console.error('Не удалось подключиться к Upstash:', e.message);
+      process.exit(1);
+    }
+  }
+  server.listen(PORT, () => console.log(`Дом открыт: http://localhost:${PORT}` + (REMOTE ? ' (хранилище: Upstash)' : ' (хранилище: data.json)')));
+})();

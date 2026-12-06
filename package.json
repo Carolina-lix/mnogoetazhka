@@ -1,7 +1,8 @@
 {
   "name": "mnogoetazhka",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Зимняя многоэтажка: заселяйся, оставляй письмо и музыку в окне",
   "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
   "license": "MIT"
 }
