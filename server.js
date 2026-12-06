@@ -1,0 +1,239 @@
+// Сервер без зависимостей: node server.js  ->  http://localhost:3000
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const PORT = process.env.PORT || 3000;
+const ITUNES = process.env.ITUNES_BASE || 'https://itunes.apple.com';
+const FLOORS = 8;
+const PER_FLOOR = 4;
+const COLORS = ['yellow', 'red', 'pink', 'green', 'blue', 'violet'];
+const MAX_WORDS = 50;
+const DATA_FILE = path.join(__dirname, 'data.json');
+const PREVIEW_FILE = path.join(__dirname, 'previews.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+
+const artists = JSON.parse(fs.readFileSync(path.join(__dirname, 'songs.json'), 'utf8'));
+const songMap = {};
+artists.forEach(a => a.songs.forEach(s => { songMap[s.id] = { ...s, artist: a.artist, match: a.match || [a.artist] }; }));
+
+let db = {};
+try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { db = {}; }
+let previews = {};
+try { previews = JSON.parse(fs.readFileSync(PREVIEW_FILE, 'utf8')); } catch { previews = {}; }
+
+function atomicWrite(file, obj) {
+  fs.writeFileSync(file + '.tmp', JSON.stringify(obj, null, 1));
+  fs.renameSync(file + '.tmp', file);
+}
+const save = () => atomicWrite(DATA_FILE, db);
+const hash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+
+const pub = a => ({
+  name: a.name, message: a.message, songId: a.songId, color: a.color || 'yellow',
+  clipStart: a.clipStart ?? 0, clipEnd: a.clipEnd ?? 30, at: a.at, comments: (a.comments || []).length
+});
+const publicAll = () => Object.fromEntries(Object.entries(db).map(([id, a]) => [id, pub(a)]));
+
+// Ключи жильца: заголовок x-keys = {"8-2":"токен", ...}. Возвращает только настоящие.
+function validKeys(req) {
+  let keys = {};
+  try { keys = JSON.parse(req.headers['x-keys'] || '{}'); } catch { return []; }
+  const out = [];
+  for (const [id, token] of Object.entries(keys)) {
+    if (db[id] && db[id].tokenHash === hash(token)) out.push({ id, hash: db[id].tokenHash });
+  }
+  return out;
+}
+
+// 20 записей в минуту с одного адреса
+const hits = new Map();
+function limited(ip) {
+  const now = Date.now();
+  const arr = (hits.get(ip) || []).filter(t => now - t < 60000);
+  arr.push(now);
+  hits.set(ip, arr);
+  return arr.length > 20;
+}
+
+function validId(id) {
+  const m = /^(\d+)-(\d+)$/.exec(id);
+  return !!m && +m[1] >= 1 && +m[1] <= FLOORS && +m[2] >= 1 && +m[2] <= PER_FLOOR;
+}
+const countWords = t => t.trim().split(/\s+/).filter(Boolean).length;
+const clampInt = (v, lo, hi, def) => { v = Math.round(Number(v)); return Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def; };
+
+function send(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > 10000) { reject(new Error('too big')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); } catch (e) { reject(e); }
+    });
+  });
+}
+
+/* ---------- музыка: 30-секундные превью из iTunes Search API ---------- */
+const norm = t => String(t).toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, ' ').trim();
+const misses = new Map(); // песня -> когда не нашли (повторяем попытку через 10 минут)
+
+async function lookupPreview(song) {
+  const t = norm(song.title);
+  const names = song.match.map(norm);
+  for (const country of ['US', 'UA', 'RU']) {
+    try {
+      const url = `${ITUNES}/search?term=${encodeURIComponent(song.artist + ' ' + song.title)}&entity=song&limit=20&country=${country}`;
+      const r = await fetch(url, { signal: AbortSignal.timeout(7000) });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const hit = (j.results || []).find(x => x.previewUrl && norm(x.trackName).includes(t) &&
+        names.some(n => norm(x.artistName).includes(n)));
+      if (hit) return hit.previewUrl;
+    } catch { /* пробуем следующую страну */ }
+  }
+  return null;
+}
+
+async function previewFor(songId) {
+  const song = songMap[songId];
+  if (!song) return null;
+  const search = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(song.artist + ' ' + song.title);
+  if (song.youtubeId) return { kind: 'youtube', id: song.youtubeId };
+  if (previews[songId]) return { kind: 'audio', url: previews[songId] };
+  if (misses.has(songId) && Date.now() - misses.get(songId) < 600000) return { kind: 'none', search };
+  const url = await lookupPreview(song);
+  if (url) { previews[songId] = url; try { atomicWrite(PREVIEW_FILE, previews); } catch {} return { kind: 'audio', url }; }
+  misses.set(songId, Date.now());
+  return { kind: 'none', search };
+}
+
+/* ---------- API ---------- */
+async function api(req, res, url) {
+  const ip = req.socket.remoteAddress || 'x';
+
+  if (req.method === 'GET' && url === '/api/songs') return send(res, 200, artists);
+  if (req.method === 'GET' && url === '/api/apartments') return send(res, 200, publicAll());
+  if (req.method === 'GET' && url === '/api/colors') return send(res, 200, COLORS);
+
+  let m = /^\/api\/preview\/([\w-]+)$/.exec(url);
+  if (m && req.method === 'GET') {
+    const p = await previewFor(m[1]);
+    return p ? send(res, 200, p) : send(res, 404, { error: 'нет такой песни' });
+  }
+
+  // комментарии
+  m = /^\/api\/apartments\/(\d+-\d+)\/comments(?:\/(\w+))?$/.exec(url);
+  if (m && validId(m[1])) {
+    const id = m[1], apt = db[id];
+    if (!apt) return send(res, 404, { error: 'Квартира пуста.', code: 'no_apt' });
+    const keys = validKeys(req);
+    const isOwner = keys.some(k => k.id === id);
+    const myHashes = new Set(keys.map(k => k.hash));
+    apt.comments = apt.comments || [];
+
+    if (req.method === 'GET' && !m[2]) {
+      return send(res, 200, apt.comments.map(c => ({
+        id: c.id, text: c.text, at: c.at, canDelete: isOwner || myHashes.has(c.authorHash)
+      })));
+    }
+    if (req.method === 'POST' && !m[2]) {
+      if (limited(ip)) return send(res, 429, { error: 'Слишком часто. Подожди минутку.', code: 'rate' });
+      const author = keys.find(k => k.id !== id);
+      if (!author) return send(res, 403, { error: 'Комментировать могут только жильцы чужих квартир. Сначала заселись.', code: 'need_resident' });
+      let body;
+      try { body = await readBody(req); } catch { return send(res, 400, { error: 'bad request' }); }
+      const text = String(body.text || '').trim().slice(0, 500);
+      if (!text) return send(res, 400, { error: 'Комментарий пустой.', code: 'empty_comment' });
+      if (countWords(text) > MAX_WORDS) return send(res, 400, { error: `Не больше ${MAX_WORDS} слов.`, code: 'too_many_words' });
+      if (apt.comments.length >= 50) return send(res, 400, { error: 'Под этим письмом уже много комментариев.', code: 'too_many_comments' });
+      apt.comments.push({ id: crypto.randomBytes(4).toString('hex'), text, at: Date.now(), authorHash: author.hash });
+      save();
+      return send(res, 200, { ok: true });
+    }
+    if (req.method === 'DELETE' && m[2]) {
+      const c = apt.comments.find(x => x.id === m[2]);
+      if (!c) return send(res, 404, { error: 'Комментарий не найден.', code: 'no_comment' });
+      if (!(isOwner || myHashes.has(c.authorHash))) return send(res, 403, { error: 'Удалить может автор или хозяин квартиры.', code: 'forbidden_comment' });
+      apt.comments = apt.comments.filter(x => x.id !== m[2]);
+      save();
+      return send(res, 200, { ok: true });
+    }
+    return send(res, 405, { error: 'method not allowed' });
+  }
+
+  // квартиры
+  m = /^\/api\/apartments\/(\d+-\d+)$/.exec(url);
+  if (!m || !validId(m[1])) return send(res, 404, { error: 'not found' });
+  const id = m[1];
+
+  if (req.method === 'PUT') {
+    if (limited(ip)) return send(res, 429, { error: 'Слишком часто. Подожди минутку.', code: 'rate' });
+    let body;
+    try { body = await readBody(req); } catch { return send(res, 400, { error: 'bad request' }); }
+
+    const existing = db[id];
+    if (existing && existing.tokenHash !== hash(req.headers['x-token'] || '')) {
+      return send(res, 403, { error: 'Эта квартира уже занята.', code: 'taken' });
+    }
+    const message = String(body.message || '').trim().slice(0, 600);
+    if (!message) return send(res, 400, { error: 'Напиши хоть пару слов.', code: 'empty_msg' });
+    const name = String(body.name || '').trim().slice(0, 30) || '';
+    const songId = songMap[body.songId] ? body.songId : '';
+    const color = COLORS.includes(body.color) ? body.color : 'yellow';
+    let clipStart = clampInt(body.clipStart, 0, 600, 0);
+    let clipEnd = clampInt(body.clipEnd, 1, 600, 30);
+    if (clipEnd <= clipStart) { clipStart = 0; clipEnd = 30; }
+    if (clipEnd - clipStart > 120) clipEnd = clipStart + 120;
+
+    let newToken = null;
+    const rec = existing || { comments: [] };
+    if (!existing) { newToken = crypto.randomBytes(16).toString('hex'); rec.tokenHash = hash(newToken); }
+    Object.assign(rec, { name, message, songId, color, clipStart, clipEnd, at: existing ? existing.at : Date.now() });
+    db[id] = rec;
+    save();
+    return send(res, 200, { ok: true, token: newToken, apartment: pub(rec) });
+  }
+
+  if (req.method === 'DELETE') {
+    const rec = db[id];
+    if (!rec) return send(res, 404, { error: 'Квартира и так пуста.', code: 'already_empty' });
+    if (rec.tokenHash !== hash(req.headers['x-token'] || '')) return send(res, 403, { error: 'Это не твоя квартира.', code: 'not_yours' });
+    delete db[id];
+    save();
+    return send(res, 200, { ok: true });
+  }
+  send(res, 405, { error: 'method not allowed' });
+}
+
+/* ---------- статика ---------- */
+const MIME = {
+  '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon'
+};
+function serveStatic(req, res, url) {
+  let rel = decodeURIComponent(url.split('?')[0]);
+  if (rel === '/') rel = '/index.html';
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR + path.sep)) { res.writeHead(403); return res.end(); }
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404); return res.end('Не найдено'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+    res.end(buf);
+  });
+}
+
+http.createServer((req, res) => {
+  const url = req.url || '/';
+  if (url.startsWith('/api/')) api(req, res, url.split('?')[0]).catch(() => send(res, 500, { error: 'server error' }));
+  else serveStatic(req, res, url);
+}).listen(PORT, () => console.log(`Дом открыт: http://localhost:${PORT}`));

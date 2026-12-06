@@ -1,0 +1,82 @@
+[
+  {
+    "artist": "Сплин",
+    "match": ["сплин", "splin", "splean"],
+    "songs": [
+      { "id": "splin-vyhoda-net", "title": "Выхода нет" },
+      { "id": "splin-tancuy", "title": "Танцуй" },
+      { "id": "splin-doch-samuraya", "title": "Дочь самурая" },
+      { "id": "splin-fellini", "title": "Феллини" },
+      { "id": "splin-ves-etot-bred", "title": "Весь этот бред" },
+      { "id": "splin-trevoga", "title": "Тревога" },
+      { "id": "splin-orbit", "title": "Орбит без сахара" },
+      { "id": "splin-moe-serdce", "title": "Моё сердце" },
+      { "id": "splin-bud-moei-tenyu", "title": "Будь моей тенью" },
+      { "id": "splin-mayak", "title": "Маяк" }
+    ]
+  },
+  {
+    "artist": "Земфира",
+    "match": ["земфира", "zemfira"],
+    "songs": [
+      { "id": "zemfira-prosti", "title": "Прости меня моя любовь" },
+      { "id": "zemfira-kto", "title": "Кто?" },
+      { "id": "zemfira-beskonechnost", "title": "Бесконечность" },
+      { "id": "zemfira-progulka", "title": "Прогулка" },
+      { "id": "zemfira-arivederchi", "title": "Ариведерчи" },
+      { "id": "zemfira-hochesh", "title": "Хочешь?" },
+      { "id": "zemfira-iskala", "title": "Искала" },
+      { "id": "zemfira-someday", "title": "Someday" }
+    ]
+  },
+  {
+    "artist": "Агата Кристи",
+    "match": ["агата кристи", "agata kristi", "agatha christie"],
+    "songs": [
+      { "id": "agata-kak-na-voine", "title": "Как на войне" },
+      { "id": "agata-opium", "title": "Опиум для никого" },
+      { "id": "agata-chernaya-luna", "title": "Чёрная луна" },
+      { "id": "agata-chetyre-slova", "title": "Четыре слова" },
+      { "id": "agata-ya-budu-tam", "title": "Я буду там" },
+      { "id": "agata-ty-sestra-vraga", "title": "Ты сестра врага" }
+    ]
+  },
+  {
+    "artist": "Кино",
+    "match": ["кино", "цой", "kino", "viktor tsoi"],
+    "songs": [
+      { "id": "kino-konchitsya-leto", "title": "Кончится лето" },
+      { "id": "kino-mama-my-vse", "title": "Мама, мы все тяжело больны" },
+      { "id": "kino-gruppa-krovi", "title": "Группа крови" },
+      { "id": "kino-pachka-sigaret", "title": "Пачка сигарет" },
+      { "id": "kino-prosnis", "title": "Проснись" },
+      { "id": "kino-posledniy-geroy", "title": "Последний герой" },
+      { "id": "kino-spokoynaya-noch", "title": "Спокойная ночь" },
+      { "id": "kino-zvezda-po-imeni-solntse", "title": "Звезда по имени Солнце" },
+      { "id": "kino-my-hotim-tancevat", "title": "Мы хотим танцевать" },
+      { "id": "kino-krasno-zheltye-dni", "title": "Красно-жёлтые дни" }
+    ]
+  },
+  {
+    "artist": "Наутилус Помпилиус",
+    "match": ["наутилус помпилиус", "наутилус", "nautilus pompilius"],
+    "songs": [
+      { "id": "nautilus-dyhanie", "title": "Дыхание" },
+      { "id": "nautilus-skovannye-odnoy-cepyu", "title": "Скованные одной цепью" },
+      { "id": "nautilus-krylya", "title": "Крылья" },
+      { "id": "nautilus-doktor-tvoego-tela", "title": "Доктор твоего тела" },
+      { "id": "nautilus-ya-hochu-byt-s-toboy", "title": "Я хочу быть с тобой" }
+    ]
+  },
+  {
+    "artist": "Машина времени",
+    "match": ["машина времени", "mashina vremeni"],
+    "songs": [
+      { "id": "mv-odnazhdy-mir-prognetsya", "title": "Однажды мир прогнётся под нас" },
+      { "id": "mv-ya-tak-ustal-na-voyne", "title": "Я так устал на войне" },
+      { "id": "mv-brosheniy-bogom-mir", "title": "Брошенный богом мир" },
+      { "id": "mv-on-byl-starshe-ee", "title": "Он был старше её" },
+      { "id": "mv-marionetki", "title": "Марионетки" }
+    ]
+  }
+]

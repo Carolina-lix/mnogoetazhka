@@ -1,0 +1,234 @@
+// Переводы интерфейса. Названия песен и групп намеренно остаются на русском (см. songs.json).
+const I18N = {
+  ru: {
+    title: 'Дом, где горит свет',
+    sub: 'Зима, ночь, панельная многоэтажка. Выбери тёмное окно, заселись и оставь в нём письмо и песню.',
+    count: 'Заселено {n} из {total}',
+    footer: 'Тёплое окно — там кто-то живёт. Нажми на него, чтобы прочитать письмо.',
+    door: 'Войти в случайную свободную квартиру',
+    close: 'Закрыть',
+    apt: 'Квартира {n}', floor: '{n} этаж', lives: ' · живёт {name}', yours: ' · это твоя квартира', free: ' · свободна',
+    aria_taken: 'Квартира {n}: занята', aria_free: 'Квартира {n}: свободна',
+    default_name: 'Жилец',
+    form_name: 'Как тебя зовут? (можно выдуманное)',
+    form_msg: 'Что у тебя на душе?',
+    msg_ph: 'Здесь можно говорить всё, что не сказал вслух.',
+    form_color: 'Цвет света в окне',
+    form_song: 'Песня в твоём окне',
+    silence: '— тишина —',
+    clip_from: 'Отрывок: с', clip_to: 'по', clip_sec: 'сек',
+    clip_hint: 'Без ссылки на полный трек играют первые 30 секунд. Выбери, какой кусок из них прозвучит.',
+    save: 'Сохранить', move_in: 'Заселиться', leave: 'Выехать',
+    confirm_leave: 'Выехать? Письмо и комментарии исчезнут, окно погаснет.',
+    play: '▶ слушать', stop: '■ стоп', loading: '… загрузка',
+    song_playing: 'В этом окне играет',
+    pick_song_first: 'Сначала выбери песню.',
+    comments_n: 'Комментарии соседей ({n})', comments_none: 'Комментариев пока нет',
+    neighbor: 'сосед', delete: 'удалить',
+    comment_label: 'Написать соседу (анонимно, до {max} слов)',
+    words_unit: 'слов', send: 'Отправить',
+    need_move_in: 'Чтобы оставить комментарий, сначала заселись в свою квартиру.',
+    house_full: 'Дом полон', house_full_text: 'Все окна светятся. Загляни к соседям.',
+    no_server: 'Нет связи с сервером',
+    c_red: 'Красный', c_pink: 'Розовый', c_green: 'Зелёный', c_blue: 'Голубой', c_yellow: 'Жёлтый', c_violet: 'Фиолетовый',
+    err_generic: 'Что-то пошло не так', err_network: 'Нет связи с сервером.',
+    err_rate: 'Слишком часто. Подожди минутку.',
+    err_taken: 'Эта квартира уже занята.',
+    err_empty_msg: 'Напиши хоть пару слов.',
+    err_no_apt: 'Квартира пуста.',
+    err_need_resident: 'Комментировать могут только жильцы чужих квартир. Сначала заселись.',
+    err_empty_comment: 'Комментарий пустой.',
+    err_too_many_words: 'Не больше {max} слов.',
+    err_too_many_comments: 'Под этим письмом уже много комментариев.',
+    err_no_comment: 'Комментарий не найден.',
+    err_forbidden_comment: 'Удалить может автор или хозяин квартиры.',
+    err_not_yours: 'Это не твоя квартира.',
+    err_already_empty: 'Квартира и так пуста.'
+  },
+  uk: {
+    title: 'Будинок, де світить світло',
+    sub: 'Зима, ніч, панельна багатоповерхівка. Обери темне вікно, заселися й залиш у ньому лист і пісню.',
+    count: 'Заселено {n} з {total}',
+    footer: 'Тепле вікно — там хтось живе. Натисни на нього, щоб прочитати лист.',
+    door: 'Зайти до випадкової вільної квартири',
+    close: 'Закрити',
+    apt: 'Квартира {n}', floor: '{n} поверх', lives: ' · живе {name}', yours: ' · це твоя квартира', free: ' · вільна',
+    aria_taken: 'Квартира {n}: зайнята', aria_free: 'Квартира {n}: вільна',
+    default_name: 'Мешканець',
+    form_name: 'Як тебе звати? (можна вигадане)',
+    form_msg: 'Що в тебе на душі?',
+    msg_ph: 'Тут можна говорити все, що не сказав уголос.',
+    form_color: 'Колір світла у вікні',
+    form_song: 'Пісня у твоєму вікні',
+    silence: '— тиша —',
+    clip_from: 'Уривок: з', clip_to: 'по', clip_sec: 'сек',
+    clip_hint: 'Без посилання на повний трек грають перші 30 секунд. Обери, який шматок із них прозвучить.',
+    save: 'Зберегти', move_in: 'Заселитися', leave: 'Виселитися',
+    confirm_leave: 'Виселитися? Лист і коментарі зникнуть, вікно погасне.',
+    play: '▶ слухати', stop: '■ стоп', loading: '… завантаження',
+    song_playing: 'У цьому вікні грає',
+    pick_song_first: 'Спочатку обери пісню.',
+    comments_n: 'Коментарі сусідів ({n})', comments_none: 'Коментарів поки немає',
+    neighbor: 'сусід', delete: 'видалити',
+    comment_label: 'Написати сусідові (анонімно, до {max} слів)',
+    words_unit: 'слів', send: 'Надіслати',
+    need_move_in: 'Щоб залишити коментар, спершу заселися у свою квартиру.',
+    house_full: 'Будинок повний', house_full_text: 'Усі вікна світяться. Зазирни до сусідів.',
+    no_server: 'Немає зв’язку із сервером',
+    c_red: 'Червоний', c_pink: 'Рожевий', c_green: 'Зелений', c_blue: 'Блакитний', c_yellow: 'Жовтий', c_violet: 'Фіолетовий',
+    err_generic: 'Щось пішло не так', err_network: 'Немає зв’язку із сервером.',
+    err_rate: 'Занадто часто. Зачекай хвилинку.',
+    err_taken: 'Ця квартира вже зайнята.',
+    err_empty_msg: 'Напиши хоч кілька слів.',
+    err_no_apt: 'Квартира порожня.',
+    err_need_resident: 'Коментувати можуть лише мешканці чужих квартир. Спершу заселися.',
+    err_empty_comment: 'Коментар порожній.',
+    err_too_many_words: 'Не більше {max} слів.',
+    err_too_many_comments: 'Під цим листом уже багато коментарів.',
+    err_no_comment: 'Коментар не знайдено.',
+    err_forbidden_comment: 'Видалити може автор або господар квартири.',
+    err_not_yours: 'Це не твоя квартира.',
+    err_already_empty: 'Квартира й так порожня.'
+  },
+  es: {
+    title: 'La casa donde sigue la luz',
+    sub: 'Invierno, noche, un bloque de pisos. Elige una ventana a oscuras, múdate y deja en ella una carta y una canción.',
+    count: 'Ocupados {n} de {total}',
+    footer: 'Una ventana cálida: alguien vive ahí. Haz clic para leer su carta.',
+    door: 'Entrar en un piso libre al azar',
+    close: 'Cerrar',
+    apt: 'Piso {n}', floor: 'Planta {n}', lives: ' · vive {name}', yours: ' · es tu piso', free: ' · libre',
+    aria_taken: 'Piso {n}: ocupado', aria_free: 'Piso {n}: libre',
+    default_name: 'Vecino',
+    form_name: '¿Cómo te llamas? (puede ser inventado)',
+    form_msg: '¿Qué llevas en el alma?',
+    msg_ph: 'Aquí puedes decir todo lo que no dijiste en voz alta.',
+    form_color: 'Color de la luz de la ventana',
+    form_song: 'La canción de tu ventana',
+    silence: '— silencio —',
+    clip_from: 'Fragmento: de', clip_to: 'a', clip_sec: 's',
+    clip_hint: 'Sin enlace a la canción completa suenan los primeros 30 segundos. Elige qué parte sonará.',
+    save: 'Guardar', move_in: 'Mudarme', leave: 'Irme del piso',
+    confirm_leave: '¿Irte del piso? La carta y los comentarios desaparecerán y la ventana se apagará.',
+    play: '▶ escuchar', stop: '■ parar', loading: '… cargando',
+    song_playing: 'En esta ventana suena',
+    pick_song_first: 'Primero elige una canción.',
+    comments_n: 'Comentarios de los vecinos ({n})', comments_none: 'Aún no hay comentarios',
+    neighbor: 'vecino', delete: 'borrar',
+    comment_label: 'Escribe al vecino (anónimo, hasta {max} palabras)',
+    words_unit: 'palabras', send: 'Enviar',
+    need_move_in: 'Para dejar un comentario, primero múdate a tu propio piso.',
+    house_full: 'La casa está llena', house_full_text: 'Todas las ventanas están iluminadas. Visita a los vecinos.',
+    no_server: 'Sin conexión con el servidor',
+    c_red: 'Rojo', c_pink: 'Rosa', c_green: 'Verde', c_blue: 'Azul claro', c_yellow: 'Amarillo', c_violet: 'Violeta',
+    err_generic: 'Algo salió mal', err_network: 'Sin conexión con el servidor.',
+    err_rate: 'Demasiado rápido. Espera un minuto.',
+    err_taken: 'Este piso ya está ocupado.',
+    err_empty_msg: 'Escribe al menos unas palabras.',
+    err_no_apt: 'El piso está vacío.',
+    err_need_resident: 'Solo pueden comentar los vecinos de otros pisos. Primero múdate a uno.',
+    err_empty_comment: 'El comentario está vacío.',
+    err_too_many_words: 'Máximo {max} palabras.',
+    err_too_many_comments: 'Esta carta ya tiene muchos comentarios.',
+    err_no_comment: 'Comentario no encontrado.',
+    err_forbidden_comment: 'Solo puede borrarlo su autor o el dueño del piso.',
+    err_not_yours: 'Este piso no es tuyo.',
+    err_already_empty: 'El piso ya está vacío.'
+  },
+  en: {
+    title: 'The House With the Lights On',
+    sub: 'Winter, night, a panel apartment block. Pick a dark window, move in, and leave a letter and a song.',
+    count: '{n} of {total} apartments taken',
+    footer: 'A warm window means someone lives there. Click it to read their letter.',
+    door: 'Enter a random free apartment',
+    close: 'Close',
+    apt: 'Apartment {n}', floor: 'Floor {n}', lives: ' · {name} lives here', yours: ' · this is your apartment', free: ' · free',
+    aria_taken: 'Apartment {n}: taken', aria_free: 'Apartment {n}: free',
+    default_name: 'Resident',
+    form_name: 'What’s your name? (a made-up one is fine)',
+    form_msg: 'What’s on your mind?',
+    msg_ph: 'Say here what you couldn’t say out loud.',
+    form_color: 'Window light color',
+    form_song: 'The song in your window',
+    silence: '— silence —',
+    clip_from: 'Clip: from', clip_to: 'to', clip_sec: 'sec',
+    clip_hint: 'Without a full-track link, a 30-second preview plays. Choose which part of it is played.',
+    save: 'Save', move_in: 'Move in', leave: 'Move out',
+    confirm_leave: 'Move out? Your letter and comments will disappear and the window will go dark.',
+    play: '▶ listen', stop: '■ stop', loading: '… loading',
+    song_playing: 'Now playing in this window',
+    pick_song_first: 'Pick a song first.',
+    comments_n: 'Neighbors’ comments ({n})', comments_none: 'No comments yet',
+    neighbor: 'neighbor', delete: 'delete',
+    comment_label: 'Write to your neighbor (anonymous, up to {max} words)',
+    words_unit: 'words', send: 'Send',
+    need_move_in: 'To leave a comment, move into your own apartment first.',
+    house_full: 'The house is full', house_full_text: 'Every window is lit. Go visit your neighbors.',
+    no_server: 'Can’t reach the server',
+    c_red: 'Red', c_pink: 'Pink', c_green: 'Green', c_blue: 'Light blue', c_yellow: 'Yellow', c_violet: 'Violet',
+    err_generic: 'Something went wrong', err_network: 'Can’t reach the server.',
+    err_rate: 'Too fast. Wait a minute.',
+    err_taken: 'This apartment is already taken.',
+    err_empty_msg: 'Write at least a few words.',
+    err_no_apt: 'The apartment is empty.',
+    err_need_resident: 'Only residents of other apartments can comment. Move into one first.',
+    err_empty_comment: 'The comment is empty.',
+    err_too_many_words: 'No more than {max} words.',
+    err_too_many_comments: 'This letter already has many comments.',
+    err_no_comment: 'Comment not found.',
+    err_forbidden_comment: 'Only the author or the apartment owner can delete it.',
+    err_not_yours: 'This isn’t your apartment.',
+    err_already_empty: 'The apartment is already empty.'
+  }
+};
+
+const LANGS = [['uk', 'UA'], ['ru', 'RU'], ['es', 'ES'], ['en', 'EN']];
+const LOCALES = { ru: 'ru-RU', uk: 'uk-UA', es: 'es-ES', en: 'en-GB' };
+let lang = 'en';
+
+function pickLang() {
+  try {
+    const q = new URLSearchParams(location.search).get('lang');   // ссылка вида ?lang=es
+    if (q && I18N[q]) { localStorage.setItem('lang', q); return q; }
+  } catch {}
+  try { const s = localStorage.getItem('lang'); if (s && I18N[s]) return s; } catch {}
+  for (const l of navigator.languages || [navigator.language || 'en']) {
+    const code = String(l).slice(0, 2).toLowerCase();
+    if (I18N[code]) return code;
+  }
+  return 'en';
+}
+
+function t(key, vars) {
+  let s = (I18N[lang] && I18N[lang][key]) ?? I18N.ru[key] ?? key;
+  if (vars) for (const k in vars) s = s.split('{' + k + '}').join(vars[k]);
+  return s;
+}
+const fmtDate = ms => new Date(ms).toLocaleDateString(LOCALES[lang]);
+
+function applyStatic() {
+  document.documentElement.lang = lang;
+  document.title = t('title');
+  document.querySelectorAll('[data-i18n]').forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll('[data-i18n-title]').forEach(el => { el.title = t(el.dataset.i18nTitle); el.setAttribute('aria-label', t(el.dataset.i18nTitle)); });
+  document.querySelectorAll('.lang button').forEach(b => b.classList.toggle('sel', b.dataset.lang === lang));
+}
+
+function setLang(l) {
+  lang = l;
+  try { localStorage.setItem('lang', l); } catch {}
+  applyStatic();
+  document.dispatchEvent(new Event('langchange'));
+}
+
+function initLang() {
+  lang = pickLang();
+  const nav = document.querySelector('.lang');
+  LANGS.forEach(([code, label]) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.dataset.lang = code; b.textContent = label;
+    b.addEventListener('click', () => setLang(code));
+    nav.appendChild(b);
+  });
+  applyStatic();
+}
