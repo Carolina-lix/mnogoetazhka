@@ -31,6 +31,7 @@ const myApt = () => Object.keys(keys).find(k => apartments[k]);
 const dn = n => (!n || n === 'Жилец') ? t('default_name') : n;
 
 /* ---------------- дом ---------------- */
+const hashId = id => { let x = 0; for (const ch of id) x = (x * 31 + ch.charCodeAt(0)) >>> 0; return x; };
 function buildHouse() {
   const root = $('#floors');
   root.innerHTML = '';
@@ -39,10 +40,22 @@ function buildHouse() {
     row.className = 'floor';
     for (let n = 1; n <= PER_FLOOR; n++) {
       const id = `${f}-${n}`;
+      if (n === 3) {
+        const s = document.createElement('div');
+        s.className = 'cell stairc';
+        s.innerHTML = '<i class="stair' + (hashId('s' + f) % 3 === 0 ? ' lit' : '') + '"></i>';
+        row.appendChild(s);
+      }
+      const cell = document.createElement('div');
+      cell.className = 'cell';
       const b = document.createElement('button');
       b.className = 'win'; b.dataset.id = id;
       b.addEventListener('click', () => openApartment(id));
-      row.appendChild(b);
+      cell.appendChild(b);
+      const k = hashId(id) % 5;   // у каждого окна свой балкон
+      if (k === 0 || k === 1) cell.insertAdjacentHTML('beforeend', '<i class="balc open"></i>');
+      else if (k === 2) cell.insertAdjacentHTML('beforeend', '<i class="balc glass"></i>');
+      row.appendChild(cell);
     }
     root.appendChild(row);
   }
@@ -52,7 +65,7 @@ function paint() {
   let taken = 0;
   document.querySelectorAll('.win').forEach(b => {
     const id = b.dataset.id, a = apartments[id];
-    b.className = 'win ' + (a ? 'on c-' + (a.color || 'yellow') : 'free');
+    b.className = 'win ' + (a ? 'on c-' + (a.color || 'yellow') : 'free v' + (hashId(id) % 5));
     b.innerHTML = '';
     b.setAttribute('aria-label', a ? t('aria_taken', { n: aptNumber(id) }) : t('aria_free', { n: aptNumber(id) }));
     if (a) {
@@ -501,27 +514,50 @@ initLang();
 document.addEventListener('langchange', paint);
 init().catch(e => { $('#count').textContent = t('no_server') + ': ' + e.message; });
 
-/* снег */
+/* голые деревья у дома */
+(() => {
+  const root = document.getElementById('trees');
+  if (!root) return;
+  function branch(x, y, len, ang, wd, d, out, seed) {
+    const x2 = x + Math.sin(ang) * len, y2 = y - Math.cos(ang) * len;
+    out.push(`<line x1="${x.toFixed(1)}" y1="${y.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke-width="${wd.toFixed(1)}"/>`);
+    if (d <= 0) return;
+    const r = n => { seed.v = (seed.v * 9301 + 49297) % 233280; return seed.v / 233280 * n; };
+    const k = 2 + (r(2) | 0);
+    for (let i = 0; i < k; i++) branch(x2, y2, len * (.66 + r(.14)), ang + (r(1.1) - .55) * 1.0, wd * .68, d - 1, out, seed);
+  }
+  function tree(cls, s) {
+    const out = [], seed = { v: s };
+    branch(130, 330, 78, 0, 6, 6, out, seed);
+    return `<svg class="${cls}" viewBox="0 0 260 330" stroke="#07090d" stroke-linecap="round" fill="none">${out.join('')}</svg>`;
+  }
+  root.innerHTML = tree('tl', 11) + tree('tr', 47);
+})();
+
+/* дождь со снегом: тонкие косые полосы, скорость падения как у прежних хлопьев */
 (() => {
   const c = $('#snow'), ctx = c.getContext('2d');
-  let w, h, flakes = [];
+  let w, h, drops = [];
+  const TILT = .12;
   function resize() {
     w = c.width = innerWidth; h = c.height = innerHeight;
-    flakes = Array.from({ length: Math.min(180, Math.floor(w * h / 9000)) }, () => ({
-      x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2.2 + .6,
-      s: Math.random() * .8 + .3, p: Math.random() * Math.PI * 2
-    }));
+    drops = Array.from({ length: Math.min(220, Math.floor(w * h / 8000)) }, () => {
+      const r = Math.random() * 2.2 + .6, s = Math.random() * .8 + .3;
+      return { x: Math.random() * w, y: Math.random() * h, v: s * (1 + r / 3), a: .18 + r / 2.8 * .4, lw: .5 + r / 4 };
+    });
   }
   addEventListener('resize', resize); resize();
-  let t = 0;
   (function tick() {
-    t += .01; ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = 'rgba(235,242,255,.85)';
-    for (const f of flakes) {
-      f.y += f.s * (1 + f.r / 3); f.x += Math.sin(t + f.p) * .4 + .15;
-      if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
-      if (f.x > w) f.x = 0;
-      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill();
+    ctx.clearRect(0, 0, w, h);
+    ctx.lineCap = 'round';
+    for (const d of drops) {
+      d.y += d.v; d.x += d.v * TILT;
+      if (d.y > h + 20) { d.y = -20; d.x = Math.random() * w; }
+      if (d.x > w + 20) d.x = -10;
+      const len = 10 + d.v * 9;
+      ctx.strokeStyle = `rgba(215,225,240,${d.a.toFixed(2)})`;
+      ctx.lineWidth = d.lw;
+      ctx.beginPath(); ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - len * TILT, d.y - len); ctx.stroke();
     }
     requestAnimationFrame(tick);
   })();
