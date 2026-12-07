@@ -218,6 +218,10 @@ async function api(req, res, url) {
     if (existing && existing.tokenHash !== hash(req.headers['x-token'] || '')) {
       return send(res, 403, { error: 'Эта квартира уже занята.', code: 'taken' });
     }
+    // один жилец (один ключ в браузере) — одна квартира
+    if (!existing && validKeys(req).length) {
+      return send(res, 403, { error: 'Ты уже живёшь в другой квартире.', code: 'already_resident' });
+    }
     const message = String(body.message || '').trim().slice(0, 600);
     if (!message) return send(res, 400, { error: 'Напиши хоть пару слов.', code: 'empty_msg' });
     const name = String(body.name || '').trim().slice(0, 30) || '';

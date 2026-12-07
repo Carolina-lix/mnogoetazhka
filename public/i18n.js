@@ -43,7 +43,10 @@ const I18N = {
     err_no_comment: 'Комментарий не найден.',
     err_forbidden_comment: 'Удалить может автор или хозяин квартиры.',
     err_not_yours: 'Это не твоя квартира.',
-    err_already_empty: 'Квартира и так пуста.'
+    err_already_empty: 'Квартира и так пуста.',
+    err_already_resident: 'Ты уже живёшь в другой квартире. Один жилец — одна квартира.',
+    have_apt: 'Ты уже живёшь в квартире {n}. Один жилец — одна квартира.',
+    open_mine: 'Открыть мою квартиру'
   },
   uk: {
     title: 'Будинок, де світить світло',
@@ -88,7 +91,10 @@ const I18N = {
     err_no_comment: 'Коментар не знайдено.',
     err_forbidden_comment: 'Видалити може автор або господар квартири.',
     err_not_yours: 'Це не твоя квартира.',
-    err_already_empty: 'Квартира й так порожня.'
+    err_already_empty: 'Квартира й так порожня.',
+    err_already_resident: 'Ти вже живеш в іншій квартирі. Один мешканець — одна квартира.',
+    have_apt: 'Ти вже живеш у квартирі {n}. Один мешканець — одна квартира.',
+    open_mine: 'Відкрити мою квартиру'
   },
   es: {
     title: 'La casa donde sigue la luz',
@@ -133,7 +139,10 @@ const I18N = {
     err_no_comment: 'Comentario no encontrado.',
     err_forbidden_comment: 'Solo puede borrarlo su autor o el dueño del piso.',
     err_not_yours: 'Este piso no es tuyo.',
-    err_already_empty: 'El piso ya está vacío.'
+    err_already_empty: 'El piso ya está vacío.',
+    err_already_resident: 'Ya vives en otro piso. Un vecino, un piso.',
+    have_apt: 'Ya vives en el piso {n}. Un vecino, un piso.',
+    open_mine: 'Abrir mi piso'
   },
   en: {
     title: 'The House With the Lights On',
@@ -178,12 +187,63 @@ const I18N = {
     err_no_comment: 'Comment not found.',
     err_forbidden_comment: 'Only the author or the apartment owner can delete it.',
     err_not_yours: 'This isn’t your apartment.',
-    err_already_empty: 'The apartment is already empty.'
+    err_already_empty: 'The apartment is already empty.',
+    err_already_resident: 'You already live in another apartment. One resident, one apartment.',
+    have_apt: 'You already live in apartment {n}. One resident, one apartment.',
+    open_mine: 'Open my apartment'
+  },
+  pl: {
+    title: 'Dom, w którym świeci światło',
+    sub: 'Zima, noc, blok z wielkiej płyty. Wybierz ciemne okno, wprowadź się i zostaw w nim list oraz piosenkę.',
+    count: 'Zajęte mieszkania: {n} z {total}',
+    footer: 'Ciepłe okno oznacza, że ktoś tam mieszka. Kliknij, aby przeczytać list.',
+    door: 'Wejdź do losowego wolnego mieszkania',
+    close: 'Zamknij',
+    apt: 'Mieszkanie {n}', floor: 'Piętro {n}', lives: ' · mieszka {name}', yours: ' · to Twoje mieszkanie', free: ' · wolne',
+    aria_taken: 'Mieszkanie {n}: zajęte', aria_free: 'Mieszkanie {n}: wolne',
+    default_name: 'Lokator',
+    form_name: 'Jak masz na imię? (może być zmyślone)',
+    form_msg: 'Co masz na duszy?',
+    msg_ph: 'Tu możesz powiedzieć wszystko, czego nie powiedziałeś(-aś) na głos.',
+    form_color: 'Kolor światła w oknie',
+    form_song: 'Piosenka w Twoim oknie',
+    silence: '— cisza —',
+    clip_from: 'Fragment: od', clip_to: 'do', clip_sec: 's',
+    clip_hint: 'Bez linku do pełnego utworu gra pierwsze 30 sekund. Wybierz, który fragment ma zabrzmieć.',
+    save: 'Zapisz', move_in: 'Wprowadzić się', leave: 'Wyprowadzić się',
+    confirm_leave: 'Wyprowadzić się? List i komentarze znikną, a okno zgaśnie.',
+    play: '▶ posłuchaj', stop: '■ stop', loading: '… ładowanie',
+    song_playing: 'W tym oknie gra',
+    pick_song_first: 'Najpierw wybierz piosenkę.',
+    comments_n: 'Komentarze sąsiadów ({n})', comments_none: 'Brak komentarzy',
+    neighbor: 'sąsiad', delete: 'usuń',
+    comment_label: 'Napisz do sąsiada (anonimowo, do {max} słów)',
+    words_unit: 'słów', send: 'Wyślij',
+    need_move_in: 'Aby zostawić komentarz, najpierw wprowadź się do własnego mieszkania.',
+    house_full: 'Dom jest pełny', house_full_text: 'Wszystkie okna się świecą. Odwiedź sąsiadów.',
+    no_server: 'Brak połączenia z serwerem',
+    c_red: 'Czerwony', c_pink: 'Różowy', c_green: 'Zielony', c_blue: 'Błękitny', c_yellow: 'Żółty', c_violet: 'Fioletowy',
+    err_generic: 'Coś poszło nie tak', err_network: 'Brak połączenia z serwerem.',
+    err_rate: 'Za szybko. Poczekaj minutę.',
+    err_taken: 'To mieszkanie jest już zajęte.',
+    err_empty_msg: 'Napisz przynajmniej kilka słów.',
+    err_no_apt: 'Mieszkanie jest puste.',
+    err_need_resident: 'Komentować mogą tylko mieszkańcy innych mieszkań. Najpierw się wprowadź.',
+    err_empty_comment: 'Komentarz jest pusty.',
+    err_too_many_words: 'Maksymalnie {max} słów.',
+    err_too_many_comments: 'Pod tym listem jest już dużo komentarzy.',
+    err_no_comment: 'Nie znaleziono komentarza.',
+    err_forbidden_comment: 'Usunąć może tylko autor lub właściciel mieszkania.',
+    err_not_yours: 'To nie jest Twoje mieszkanie.',
+    err_already_empty: 'Mieszkanie i tak jest puste.',
+    err_already_resident: 'Już mieszkasz w innym mieszkaniu. Jeden lokator — jedno mieszkanie.',
+    have_apt: 'Już mieszkasz w mieszkaniu {n}. Jeden lokator — jedno mieszkanie.',
+    open_mine: 'Otwórz moje mieszkanie'
   }
 };
 
-const LANGS = [['uk', 'UA'], ['ru', 'RU'], ['es', 'ES'], ['en', 'EN']];
-const LOCALES = { ru: 'ru-RU', uk: 'uk-UA', es: 'es-ES', en: 'en-GB' };
+const LANGS = [['uk', 'UA'], ['ru', 'RU'], ['pl', 'PL'], ['es', 'ES'], ['en', 'EN']];
+const LOCALES = { ru: 'ru-RU', uk: 'uk-UA', pl: 'pl-PL', es: 'es-ES', en: 'en-GB' };
 let lang = 'en';
 
 function pickLang() {

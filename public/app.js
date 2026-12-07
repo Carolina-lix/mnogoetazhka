@@ -25,6 +25,8 @@ function errMsg(e) {
   return (e && e.message) || t('err_generic');
 }
 // имя жильца: пустое (или старое «Жилец») показываем на текущем языке
+// id квартиры, в которой этот посетитель уже живёт (если есть)
+const myApt = () => Object.keys(keys).find(k => apartments[k]);
 const dn = n => (!n || n === 'Жилец') ? t('default_name') : n;
 
 /* ---------------- дом ---------------- */
@@ -148,6 +150,15 @@ function openApartment(id) {
   meta.textContent = t('floor', { n: floorOf(id) });
   body.appendChild(meta);
 
+  const own = myApt();
+  if (!a && own) {   // одному жильцу — одна квартира
+    const p = document.createElement('p'); p.className = 'letter'; p.textContent = t('have_apt', { n: aptNumber(own) });
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'btn'; go.textContent = t('open_mine');
+    go.addEventListener('click', () => openApartment(own));
+    body.append(p, go);
+    return;
+  }
+
   if (a && !mine) {
     meta.textContent += t('lives', { name: dn(a.name) });
     const letter = document.createElement('p'); letter.className = 'letter'; letter.textContent = a.message;
@@ -240,7 +251,7 @@ function form(id, a) {
     try {
       const r = await api(`/api/apartments/${id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' },
+        headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '', ...keyHeaders() },
         body: JSON.stringify({
           name: f.querySelector('#fName').value, message: msg.value, songId: sel.value,
           color, clipStart: +st.value, clipEnd: +en.value
@@ -332,6 +343,8 @@ async function renderComments(id, box, isOwner) {
 
 /* ---------------- подъезд, обновление, старт ---------------- */
 $('#door').addEventListener('click', () => {
+  const own = myApt();
+  if (own) { openApartment(own); return; }
   const free = [];
   for (let f = 1; f <= FLOORS; f++) for (let n = 1; n <= PER_FLOOR; n++) if (!apartments[`${f}-${n}`]) free.push(`${f}-${n}`);
   if (!free.length) { title.textContent = t('house_full'); body.innerHTML = ''; const p = document.createElement('p'); p.className = 'letter'; p.textContent = t('house_full_text'); body.appendChild(p); overlay.hidden = false; return; }
