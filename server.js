@@ -38,6 +38,12 @@ async function redis(...command) {
   return j.result;
 }
 
+// Набор стикеров: stickers.json + картинки в public/stickers/
+let stickerSet = { max: 5, items: [] };
+try { stickerSet = JSON.parse(fs.readFileSync(path.join(__dirname, 'stickers.json'), 'utf8')); } catch {}
+const MAX_STICKERS = Math.max(1, Math.min(20, +stickerSet.max || 5));
+const stickerIds = new Set((stickerSet.items || []).map(i => i.id));
+
 let db = {};
 if (!REMOTE) { try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch { db = {}; } }
 let previews = {};
@@ -66,7 +72,8 @@ const hash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
 
 const pub = a => ({
   name: a.name, message: a.message, songId: a.songId, color: a.color || 'yellow',
-  clipStart: a.clipStart ?? 0, clipEnd: a.clipEnd ?? 30, at: a.at, comments: (a.comments || []).length
+  clipStart: a.clipStart ?? 0, clipEnd: a.clipEnd ?? 30, at: a.at, comments: (a.comments || []).length,
+  stickers: a.stickers || []
 });
 const publicAll = () => Object.fromEntries(Object.entries(db).map(([id, a]) => [id, pub(a)]));
 
@@ -157,6 +164,7 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url === '/api/songs') return send(res, 200, artists);
   if (req.method === 'GET' && url === '/api/apartments') return send(res, 200, publicAll());
   if (req.method === 'GET' && url === '/api/colors') return send(res, 200, COLORS);
+  if (req.method === 'GET' && url === '/api/stickers') return send(res, 200, { max: MAX_STICKERS, items: stickerSet.items || [] });
 
   let m = /^\/api\/preview\/([\w-]+)$/.exec(url);
   if (m && req.method === 'GET') {
@@ -202,6 +210,25 @@ async function api(req, res, url) {
       return send(res, 200, { ok: true });
     }
     return send(res, 405, { error: 'method not allowed' });
+  }
+
+  // стикеры на окне (только хозяин)
+  m = /^\/api\/apartments\/(\d+-\d+)\/stickers$/.exec(url);
+  if (m && validId(m[1]) && req.method === 'PUT') {
+    const id = m[1], apt = db[id];
+    if (!apt) return send(res, 404, { error: 'Квартира пуста.', code: 'no_apt' });
+    if (apt.tokenHash !== hash(req.headers['x-token'] || '')) return send(res, 403, { error: 'Это не твоя квартира.', code: 'not_yours' });
+    if (limited(ip)) return send(res, 429, { error: 'Слишком часто. Подожди минутку.', code: 'rate' });
+    let body;
+    try { body = await readBody(req); } catch { return send(res, 400, { error: 'bad request' }); }
+    const arr = Array.isArray(body.stickers) ? body.stickers : [];
+    if (arr.length > MAX_STICKERS) return send(res, 400, { error: 'Слишком много стикеров.', code: 'too_many_stickers' });
+    const num = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1000) / 1000 : def; };
+    apt.stickers = arr.filter(s => s && stickerIds.has(s.s)).map(s => ({
+      s: s.s, x: num(s.x, 0, 1, .5), y: num(s.y, 0, 1, .5), size: num(s.size, .1, .9, .35), rot: num(s.rot, -180, 180, 0)
+    }));
+    save();
+    return send(res, 200, { ok: true, stickers: apt.stickers });
   }
 
   // квартиры
@@ -256,7 +283,7 @@ async function api(req, res, url) {
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon'
+  '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.ico': 'image/x-icon'
 };
 function serveStatic(req, res, url) {
   let rel = decodeURIComponent(url.split('?')[0]);
