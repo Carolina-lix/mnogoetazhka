@@ -1,0 +1,13 @@
+{
+  "max": 5,
+  "items": [
+    { "id": "cat-dumb", "file": "cat-dumb.png" },
+    { "id": "cat-love", "file": "cat-love.png" },
+    { "id": "cat-cry", "file": "cat-cry.png" },
+    { "id": "cat-question", "file": "cat-question.png" },
+    { "id": "cat-eyes", "file": "cat-eyes.png" },
+    { "id": "cat-black", "file": "cat-black.png" },
+    { "id": "mouse-sad", "file": "mouse-sad.png" },
+    { "id": "mouse-stand", "file": "mouse-stand.png" }
+  ]
+}
