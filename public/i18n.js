@@ -46,7 +46,9 @@ const I18N = {
     err_already_empty: 'Квартира и так пуста.',
     err_already_resident: 'Ты уже живёшь в другой квартире. Один жилец — одна квартира.',
     have_apt: 'Ты уже живёшь в квартире {n}. Один жилец — одна квартира.',
-    open_mine: 'Открыть мою квартиру'
+    open_mine: 'Открыть мою квартиру',
+    pencil: 'Наклеить стикеры', stk_title: 'Стикеры на окне', stk_hint: 'Нажми на стикер внизу, чтобы приклеить. Перетаскивай его по стеклу.', stk_size: 'Размер', stk_rotate: 'Поворот',
+    stk_remove: 'Убрать', stk_done: 'Готово', stk_cancel: 'Отмена', stk_limit: 'Не больше {max} стикеров на окне.', err_too_many_stickers: 'Не больше {max} стикеров на окне.'
   },
   uk: {
     title: 'Будинок, де світить світло',
@@ -94,7 +96,9 @@ const I18N = {
     err_already_empty: 'Квартира й так порожня.',
     err_already_resident: 'Ти вже живеш в іншій квартирі. Один мешканець — одна квартира.',
     have_apt: 'Ти вже живеш у квартирі {n}. Один мешканець — одна квартира.',
-    open_mine: 'Відкрити мою квартиру'
+    open_mine: 'Відкрити мою квартиру',
+    pencil: 'Наклеїти стікери', stk_title: 'Стікери на вікні', stk_hint: 'Натисни на стікер унизу, щоб приклеїти. Перетягуй його по склу.', stk_size: 'Розмір', stk_rotate: 'Поворот',
+    stk_remove: 'Прибрати', stk_done: 'Готово', stk_cancel: 'Скасувати', stk_limit: 'Не більше {max} стікерів на вікні.', err_too_many_stickers: 'Не більше {max} стікерів на вікні.'
   },
   es: {
     title: 'La casa donde sigue la luz',
@@ -142,7 +146,9 @@ const I18N = {
     err_already_empty: 'El piso ya está vacío.',
     err_already_resident: 'Ya vives en otro piso. Un vecino, un piso.',
     have_apt: 'Ya vives en el piso {n}. Un vecino, un piso.',
-    open_mine: 'Abrir mi piso'
+    open_mine: 'Abrir mi piso',
+    pencil: 'Pegar pegatinas', stk_title: 'Pegatinas en la ventana', stk_hint: 'Toca una pegatina de abajo para pegarla. Arrástrala por el cristal.', stk_size: 'Tamaño', stk_rotate: 'Giro',
+    stk_remove: 'Quitar', stk_done: 'Listo', stk_cancel: 'Cancelar', stk_limit: 'Máximo {max} pegatinas por ventana.', err_too_many_stickers: 'Máximo {max} pegatinas por ventana.'
   },
   en: {
     title: 'The House With the Lights On',
@@ -190,7 +196,9 @@ const I18N = {
     err_already_empty: 'The apartment is already empty.',
     err_already_resident: 'You already live in another apartment. One resident, one apartment.',
     have_apt: 'You already live in apartment {n}. One resident, one apartment.',
-    open_mine: 'Open my apartment'
+    open_mine: 'Open my apartment',
+    pencil: 'Stick stickers', stk_title: 'Stickers on the window', stk_hint: 'Tap a sticker below to stick it on. Drag it around the glass.', stk_size: 'Size', stk_rotate: 'Rotation',
+    stk_remove: 'Remove', stk_done: 'Done', stk_cancel: 'Cancel', stk_limit: 'At most {max} stickers per window.', err_too_many_stickers: 'At most {max} stickers per window.'
   },
   pl: {
     title: 'Dom, w którym świeci światło',
@@ -238,7 +246,9 @@ const I18N = {
     err_already_empty: 'Mieszkanie i tak jest puste.',
     err_already_resident: 'Już mieszkasz w innym mieszkaniu. Jeden lokator — jedno mieszkanie.',
     have_apt: 'Już mieszkasz w mieszkaniu {n}. Jeden lokator — jedno mieszkanie.',
-    open_mine: 'Otwórz moje mieszkanie'
+    open_mine: 'Otwórz moje mieszkanie',
+    pencil: 'Przyklej naklejki', stk_title: 'Naklejki na oknie', stk_hint: 'Kliknij naklejkę poniżej, aby ją przykleić. Przeciągaj ją po szybie.', stk_size: 'Rozmiar', stk_rotate: 'Obrót',
+    stk_remove: 'Usuń', stk_done: 'Gotowe', stk_cancel: 'Anuluj', stk_limit: 'Maksymalnie {max} naklejek na oknie.', err_too_many_stickers: 'Maksymalnie {max} naklejek na oknie.'
   }
 };
 

@@ -2,6 +2,7 @@ const FLOORS = 8, PER_FLOOR = 4, MAX_WORDS = 50;
 const COLORS = ['red', 'pink', 'green', 'blue', 'yellow', 'violet'];
 const $ = s => document.querySelector(s);
 let songs = [], apartments = {}, songById = {};
+let MAX_STICKERS = 5, stickerById = {}, stickerItems = [];
 
 // ключи от своих квартир хранятся в браузере
 const keys = (() => { try { return JSON.parse(localStorage.getItem('keys') || '{}'); } catch { return {}; } })();
@@ -20,7 +21,7 @@ async function api(path, opts = {}) {
 }
 // текст ошибки на выбранном языке (сервер присылает код ошибки)
 function errMsg(e) {
-  if (e && e.code) return t('err_' + e.code, { max: MAX_WORDS });
+  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : MAX_WORDS });
   if (e instanceof TypeError) return t('err_network');
   return (e && e.message) || t('err_generic');
 }
@@ -58,6 +59,8 @@ function paint() {
       taken++;
       if (aptNumber(id) % 3 === 0) b.insertAdjacentHTML('beforeend', '<span class="curtain"></span>');
       if (a.songId) b.insertAdjacentHTML('beforeend', '<span class="note">♪</span>');
+      (a.stickers || []).forEach(s => { const img = stickerImg(s); if (img) b.appendChild(img); });
+      if (keys[id]) b.appendChild(pencilBtn(id));   // карандаш только на своём окне
     }
   });
   $('#count').textContent = t('count', { n: taken, total: FLOORS * PER_FLOOR });
@@ -341,6 +344,128 @@ async function renderComments(id, box, isOwner) {
   });
 }
 
+/* ---------------- стикеры ---------------- */
+function placeSticker(img, s) {
+  img.style.left = (s.x * 100) + '%';
+  img.style.top = (s.y * 100) + '%';
+  img.style.width = (s.size * 100) + '%';
+  img.style.transform = `translate(-50%, -50%) rotate(${s.rot}deg)`;
+}
+function stickerImg(s) {
+  const it = stickerById[s.s];
+  if (!it) return null;
+  const img = document.createElement('img');
+  img.className = 'stk'; img.src = '/stickers/' + it.file; img.alt = ''; img.draggable = false;
+  placeSticker(img, s);
+  return img;
+}
+function pencilBtn(id) {
+  const el = document.createElement('span');
+  el.className = 'pencil'; el.setAttribute('role', 'button'); el.tabIndex = 0;
+  el.title = t('pencil'); el.setAttribute('aria-label', t('pencil'));
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 21l3.6-.9L19.4 7.3a1.9 1.9 0 0 0 0-2.7l-.1-.1a1.9 1.9 0 0 0-2.7 0L3.9 17.4 3 21z" fill="currentColor"/></svg>';
+  const open = e => { e.preventDefault(); e.stopPropagation(); openStickerEditor(id); };
+  el.addEventListener('click', open);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') open(e); });
+  return el;
+}
+
+function openStickerEditor(id) {
+  stopAll();
+  const a = apartments[id];
+  if (!a || !keys[id]) return;
+  let list = (a.stickers || []).filter(s => stickerById[s.s]).map(s => ({ ...s }));
+  let sel = -1, els = [];
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+  title.textContent = t('stk_title');
+  body.innerHTML = '';
+  overlay.hidden = false;
+  body.appendChild(mk('p', 'hint left', t('stk_hint')));
+
+  const stage = mk('div', 'stk-win c-' + (a.color || 'yellow'));
+  body.appendChild(stage);
+
+  const ctl = mk('div', 'stk-ctl off');
+  const lblSize = mk('label', '', t('stk_size')), size = Object.assign(document.createElement('input'), { type: 'range', min: 10, max: 90, value: 35 });
+  const lblRot = mk('label', '', t('stk_rotate')), rot = Object.assign(document.createElement('input'), { type: 'range', min: -180, max: 180, value: 0 });
+  const remove = mk('button', 'btn small ghost', t('stk_remove')); remove.type = 'button';
+  ctl.append(lblSize, size, lblRot, rot, remove);
+  body.appendChild(ctl);
+
+  const pal = mk('div', 'stk-pal');
+  stickerItems.forEach(it => {
+    const b = mk('button'); b.type = 'button'; b.title = it.id;
+    const im = document.createElement('img'); im.src = '/stickers/' + it.file; im.alt = '';
+    b.appendChild(im);
+    b.addEventListener('click', () => {
+      if (list.length >= MAX_STICKERS) { err.textContent = t('stk_limit', { max: MAX_STICKERS }); return; }
+      err.textContent = '';
+      list.push({ s: it.id, x: .5, y: .5, size: .35, rot: 0 });
+      sel = list.length - 1; render();
+    });
+    pal.appendChild(b);
+  });
+  body.appendChild(pal);
+
+  const err = mk('div', 'err');
+  body.appendChild(err);
+  const row = mk('div', 'row');
+  const done = mk('button', 'btn', t('stk_done')); done.type = 'button';
+  const cancel = mk('button', 'btn ghost', t('stk_cancel')); cancel.type = 'button';
+  row.append(done, cancel);
+  body.appendChild(row);
+
+  function syncControls() {
+    const on = sel >= 0 && list[sel];
+    ctl.classList.toggle('off', !on);
+    if (on) { size.value = Math.round(list[sel].size * 100); rot.value = Math.round(list[sel].rot); }
+    els.forEach((e, i) => e.classList.toggle('sel', i === sel));
+  }
+  function select(i) { sel = i; syncControls(); }
+
+  function render() {
+    stage.innerHTML = ''; els = [];
+    list.forEach((s, i) => {
+      const img = stickerImg(s);
+      img.classList.add('edit');
+      img.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        select(i);
+        img.setPointerCapture(e.pointerId);
+        const r = stage.getBoundingClientRect();
+        const st = { x: e.clientX, y: e.clientY, sx: s.x, sy: s.y };
+        const move = ev => {
+          s.x = clamp(st.sx + (ev.clientX - st.x) / r.width, 0, 1);
+          s.y = clamp(st.sy + (ev.clientY - st.y) / r.height, 0, 1);
+          placeSticker(img, s);
+        };
+        const up = () => { img.removeEventListener('pointermove', move); img.removeEventListener('pointerup', up); img.removeEventListener('pointercancel', up); };
+        img.addEventListener('pointermove', move); img.addEventListener('pointerup', up); img.addEventListener('pointercancel', up);
+      });
+      stage.appendChild(img); els.push(img);
+    });
+    syncControls();
+  }
+  stage.addEventListener('pointerdown', e => { if (e.target === stage) select(-1); });
+  size.addEventListener('input', () => { if (sel >= 0) { list[sel].size = size.value / 100; placeSticker(els[sel], list[sel]); } });
+  rot.addEventListener('input', () => { if (sel >= 0) { list[sel].rot = +rot.value; placeSticker(els[sel], list[sel]); } });
+  remove.addEventListener('click', () => { if (sel >= 0) { list.splice(sel, 1); sel = -1; render(); } });
+  cancel.addEventListener('click', close);
+  done.addEventListener('click', async () => {
+    err.textContent = '';
+    try {
+      const r = await api(`/api/apartments/${id}/stickers`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] },
+        body: JSON.stringify({ stickers: list })
+      });
+      apartments[id].stickers = r.stickers; paint(); close();
+    } catch (ex) { err.textContent = errMsg(ex); }
+  });
+  render();
+}
+
 /* ---------------- подъезд, обновление, старт ---------------- */
 $('#door').addEventListener('click', () => {
   const own = myApt();
@@ -362,6 +487,11 @@ async function refresh() {
 
 async function init() {
   buildHouse();
+  try {
+    const st = await api('/api/stickers');
+    MAX_STICKERS = st.max; stickerItems = st.items;
+    st.items.forEach(i => { stickerById[i.id] = i; });
+  } catch {}
   songs = await api('/api/songs');
   songs.forEach(g => g.songs.forEach(s => { s.artist = g.artist; songById[s.id] = s; }));
   await refresh();
