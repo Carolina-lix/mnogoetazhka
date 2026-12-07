@@ -1,0 +1,528 @@
+const FLOORS = 8, PER_FLOOR = 4, MAX_WORDS = 50;
+const COLORS = ['red', 'pink', 'green', 'blue', 'yellow', 'violet'];
+const $ = s => document.querySelector(s);
+let songs = [], apartments = {}, songById = {};
+let MAX_STICKERS = 5, stickerById = {}, stickerItems = [];
+
+// ключи от своих квартир хранятся в браузере
+const keys = (() => { try { return JSON.parse(localStorage.getItem('keys') || '{}'); } catch { return {}; } })();
+const saveKeys = () => { try { localStorage.setItem('keys', JSON.stringify(keys)); } catch {} };
+const keyHeaders = () => ({ 'x-keys': JSON.stringify(keys) });
+
+const aptNumber = id => { const [f, n] = id.split('-').map(Number); return (f - 1) * PER_FLOOR + n; };
+const floorOf = id => +id.split('-')[0];
+const countWords = t => t.trim().split(/\s+/).filter(Boolean).length;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { const e = new Error(data.error || t('err_generic')); e.code = data.code; throw e; }
+  return data;
+}
+// текст ошибки на выбранном языке (сервер присылает код ошибки)
+function errMsg(e) {
+  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : MAX_WORDS });
+  if (e instanceof TypeError) return t('err_network');
+  return (e && e.message) || t('err_generic');
+}
+// имя жильца: пустое (или старое «Жилец») показываем на текущем языке
+// id квартиры, в которой этот посетитель уже живёт (если есть)
+const myApt = () => Object.keys(keys).find(k => apartments[k]);
+const dn = n => (!n || n === 'Жилец') ? t('default_name') : n;
+
+/* ---------------- дом ---------------- */
+function buildHouse() {
+  const root = $('#floors');
+  root.innerHTML = '';
+  for (let f = FLOORS; f >= 1; f--) {
+    const row = document.createElement('div');
+    row.className = 'floor';
+    for (let n = 1; n <= PER_FLOOR; n++) {
+      const id = `${f}-${n}`;
+      const b = document.createElement('button');
+      b.className = 'win'; b.dataset.id = id;
+      b.addEventListener('click', () => openApartment(id));
+      row.appendChild(b);
+    }
+    root.appendChild(row);
+  }
+}
+
+function paint() {
+  let taken = 0;
+  document.querySelectorAll('.win').forEach(b => {
+    const id = b.dataset.id, a = apartments[id];
+    b.className = 'win ' + (a ? 'on c-' + (a.color || 'yellow') : 'free');
+    b.innerHTML = '';
+    b.setAttribute('aria-label', a ? t('aria_taken', { n: aptNumber(id) }) : t('aria_free', { n: aptNumber(id) }));
+    if (a) {
+      taken++;
+      if (aptNumber(id) % 3 === 0) b.insertAdjacentHTML('beforeend', '<span class="curtain"></span>');
+      if (a.songId) b.insertAdjacentHTML('beforeend', '<span class="note">♪</span>');
+      (a.stickers || []).forEach(s => { const img = stickerImg(s); if (img) b.appendChild(img); });
+      if (keys[id]) b.appendChild(pencilBtn(id));   // карандаш только на своём окне
+    }
+  });
+  $('#count').textContent = t('count', { n: taken, total: FLOORS * PER_FLOOR });
+}
+
+/* ---------------- музыка ---------------- */
+const audio = new Audio();
+audio.preload = 'none';
+let current = null; // { btn, label, wrap }
+const previewCache = {};
+
+function stopAll() {
+  audio.pause();
+  audio.onended = audio.ontimeupdate = audio.onloadedmetadata = audio.onerror = null;
+  document.querySelectorAll('iframe.player').forEach(f => f.remove());
+  if (current) { current.btn.textContent = t('play'); current = null; }
+}
+
+async function playClip(songId, start, end, btn, wrap) {
+  if (current && current.btn === btn) { stopAll(); return; }
+  stopAll();
+  current = { btn, wrap };
+  btn.textContent = t('loading');
+  let info = previewCache[songId];
+  try { info = info || (previewCache[songId] = await api(`/api/preview/${songId}`)); }
+  catch { btn.textContent = t('play'); current = null; return; }
+  if (!current || current.btn !== btn) return; // успели нажать стоп
+
+  if (info.kind === 'audio') {
+    audio.src = info.url;
+    audio.onloadedmetadata = () => {
+      const s = start < (audio.duration || 30) - 1 ? start : 0;
+      audio.currentTime = s;
+      audio.play().catch(() => stopAll());
+    };
+    audio.ontimeupdate = () => { if (audio.currentTime >= end) stopAll(); };
+    audio.onended = stopAll;
+    audio.onerror = () => { stopAll(); };
+    audio.load();
+    btn.textContent = t('stop');
+  } else if (info.kind === 'youtube') {
+    const f = document.createElement('iframe');
+    f.className = 'player';
+    f.allow = 'autoplay; encrypted-media';
+    f.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(info.id)}?autoplay=1&start=${start}&end=${end}`;
+    wrap.appendChild(f);
+    btn.textContent = t('stop');
+  } else {
+    // трек не нашёлся: открываем поиск
+    btn.textContent = t('play'); current = null;
+    window.open(info.search, '_blank', 'noopener');
+  }
+}
+
+function songBlock(songId, start, end) {
+  const s = songById[songId];
+  if (!s) return null;
+  const wrap = document.createElement('div');
+  const box = document.createElement('div');
+  box.className = 'song';
+  const eq = document.createElement('span'); eq.className = 'eq'; eq.innerHTML = '<i></i><i></i><i></i>';
+  const txt = document.createElement('div');
+  const small = document.createElement('small'); small.textContent = t('song_playing');
+  txt.append(small, document.createTextNode(`${s.title} — ${s.artist}`));
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'btn small'; btn.textContent = t('play');
+  btn.addEventListener('click', () => playClip(songId, start, end, btn, wrap));
+  box.append(eq, txt, btn);
+  wrap.appendChild(box);
+  return wrap;
+}
+
+/* ---------------- окно-карточка ---------------- */
+const overlay = $('#overlay'), body = $('#cardBody'), title = $('#cardTitle');
+function close() { stopAll(); overlay.hidden = true; body.innerHTML = ''; }
+$('#close').addEventListener('click', close);
+overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+
+function openApartment(id) {
+  stopAll();
+  const a = apartments[id];
+  const mine = !!keys[id];
+  title.textContent = t('apt', { n: aptNumber(id) });
+  body.innerHTML = '';
+  overlay.hidden = false;
+
+  const meta = document.createElement('p');
+  meta.className = 'meta';
+  meta.textContent = t('floor', { n: floorOf(id) });
+  body.appendChild(meta);
+
+  const own = myApt();
+  if (!a && own) {   // одному жильцу — одна квартира
+    const p = document.createElement('p'); p.className = 'letter'; p.textContent = t('have_apt', { n: aptNumber(own) });
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'btn'; go.textContent = t('open_mine');
+    go.addEventListener('click', () => openApartment(own));
+    body.append(p, go);
+    return;
+  }
+
+  if (a && !mine) {
+    meta.textContent += t('lives', { name: dn(a.name) });
+    const letter = document.createElement('p'); letter.className = 'letter'; letter.textContent = a.message;
+    const sign = document.createElement('p'); sign.className = 'sign';
+    sign.textContent = `— ${dn(a.name)}, ${fmtDate(a.at)}`;
+    body.append(letter, sign);
+    const sb = songBlock(a.songId, a.clipStart, a.clipEnd); if (sb) body.appendChild(sb);
+    addComments(id, false);
+    return;
+  }
+  form(id, a);
+  if (a) addComments(id, true);
+}
+
+function form(id, a) {
+  const mine = !!a;
+  const meta = body.querySelector('.meta');
+  meta.textContent += mine ? t('yours') : t('free');
+  let color = (a && a.color) || 'yellow';
+
+  const opts = songs.map(g =>
+    `<optgroup label="${g.artist}">` +
+    g.songs.map(s => `<option value="${s.id}"${a && a.songId === s.id ? ' selected' : ''}>${s.title}</option>`).join('') +
+    '</optgroup>').join('');
+
+  const f = document.createElement('form');
+  f.innerHTML = `
+    <label for="fName">${t('form_name')}</label>
+    <input id="fName" maxlength="30" placeholder="${t('default_name')}">
+    <label for="fMsg">${t('form_msg')}</label>
+    <textarea id="fMsg" maxlength="600" placeholder="${t('msg_ph')}"></textarea>
+    <div class="hint"><span id="cnt">0</span> / 600</div>
+    <label>${t('form_color')}</label>
+    <div class="swatches" id="sw"></div>
+    <label for="fSong">${t('form_song')}</label>
+    <select id="fSong"><option value="">${t('silence')}</option>${opts}</select>
+    <div class="clip" id="clipRow">
+      <span>${t('clip_from')}</span>
+      <input id="fStart" type="number" min="0" max="600" value="0">
+      <span>${t('clip_to')}</span>
+      <input id="fEnd" type="number" min="1" max="600" value="30">
+      <span>${t('clip_sec')}</span>
+      <span id="tryWrap"></span>
+    </div>
+    <div class="hint left">${t('clip_hint')}</div>
+    <div class="err" id="err"></div>
+    <div class="row">
+      <button class="btn" type="submit">${mine ? t('save') : t('move_in')}</button>
+      ${mine ? `<button class="btn ghost" type="button" id="leave">${t('leave')}</button>` : ''}
+    </div>`;
+  body.appendChild(f);
+
+  const msg = f.querySelector('#fMsg'), cnt = f.querySelector('#cnt');
+  const sel = f.querySelector('#fSong'), st = f.querySelector('#fStart'), en = f.querySelector('#fEnd');
+  if (a) {
+    f.querySelector('#fName').value = (a.name === 'Жилец' ? '' : a.name); msg.value = a.message; cnt.textContent = a.message.length;
+    st.value = a.clipStart; en.value = a.clipEnd;
+  }
+  msg.addEventListener('input', () => cnt.textContent = msg.value.length);
+
+  // выбор цвета
+  const sw = f.querySelector('#sw');
+  COLORS.forEach(key => {
+    const label = t('c_' + key);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = `sw c-${key}` + (key === color ? ' sel' : '');
+    b.title = label; b.setAttribute('aria-label', label);
+    b.addEventListener('click', () => {
+      color = key;
+      sw.querySelectorAll('.sw').forEach(x => x.classList.toggle('sel', x === b));
+    });
+    sw.appendChild(b);
+  });
+
+  // кнопка проверки отрывка
+  const tryWrap = f.querySelector('#tryWrap');
+  const tryBtn = document.createElement('button');
+  tryBtn.type = 'button'; tryBtn.className = 'btn small ghost'; tryBtn.textContent = t('play');
+  tryBtn.addEventListener('click', () => {
+    if (!sel.value) { f.querySelector('#err').textContent = t('pick_song_first'); return; }
+    f.querySelector('#err').textContent = '';
+    playClip(sel.value, +st.value || 0, +en.value || 30, tryBtn, tryWrap);
+  });
+  tryWrap.appendChild(tryBtn);
+  sel.addEventListener('change', stopAll);
+
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    const err = f.querySelector('#err'); err.textContent = '';
+    try {
+      const r = await api(`/api/apartments/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '', ...keyHeaders() },
+        body: JSON.stringify({
+          name: f.querySelector('#fName').value, message: msg.value, songId: sel.value,
+          color, clipStart: +st.value, clipEnd: +en.value
+        })
+      });
+      if (r.token) { keys[id] = r.token; saveKeys(); }
+      apartments[id] = r.apartment;
+      paint(); close();
+    } catch (ex) { err.textContent = errMsg(ex); if (ex.code === 'taken') refresh(); }
+  });
+
+  const leave = f.querySelector('#leave');
+  if (leave) leave.addEventListener('click', async () => {
+    if (!confirm(t('confirm_leave'))) return;
+    try {
+      await api(`/api/apartments/${id}`, { method: 'DELETE', headers: { 'x-token': keys[id] } });
+      delete keys[id]; saveKeys(); delete apartments[id]; paint(); close();
+    } catch (ex) { f.querySelector('#err').textContent = errMsg(ex); }
+  });
+}
+
+/* ---------------- комментарии ---------------- */
+async function addComments(id, isOwner) {
+  const box = document.createElement('section');
+  box.className = 'comments';
+  body.appendChild(box);
+  await renderComments(id, box, isOwner);
+}
+
+async function renderComments(id, box, isOwner) {
+  let list = [];
+  try { list = await api(`/api/apartments/${id}/comments`, { headers: keyHeaders() }); } catch {}
+  box.innerHTML = '';
+  const h = document.createElement('h3');
+  h.textContent = list.length ? t('comments_n', { n: list.length }) : t('comments_none');
+  box.appendChild(h);
+
+  list.forEach(c => {
+    const d = document.createElement('div'); d.className = 'cm';
+    const p = document.createElement('p'); p.textContent = c.text;
+    const small = document.createElement('small');
+    small.textContent = `${t('neighbor')} · ${fmtDate(c.at)}`;
+    d.append(p, small);
+    if (c.canDelete) {
+      const x = document.createElement('button');
+      x.type = 'button'; x.className = 'del'; x.textContent = t('delete');
+      x.addEventListener('click', async () => {
+        try {
+          await api(`/api/apartments/${id}/comments/${c.id}`, { method: 'DELETE', headers: keyHeaders() });
+          renderComments(id, box, isOwner);
+        } catch (ex) { alert(errMsg(ex)); }
+      });
+      d.appendChild(x);
+    }
+    box.appendChild(d);
+  });
+
+  if (isOwner) return;
+  const canComment = Object.keys(keys).some(k => k !== id && apartments[k]);
+  if (!canComment) {
+    const n = document.createElement('p'); n.className = 'hint left';
+    n.textContent = t('need_move_in');
+    box.appendChild(n);
+    return;
+  }
+  const f = document.createElement('form');
+  f.className = 'cform';
+  f.innerHTML = `<label for="cText">${t('comment_label', { max: MAX_WORDS })}</label>
+    <textarea id="cText" class="small"></textarea>
+    <div class="hint"><span id="wc">0</span> / ${MAX_WORDS} ${t('words_unit')}</div>
+    <div class="err" id="cerr"></div>
+    <button class="btn small" type="submit">${t('send')}</button>`;
+  box.appendChild(f);
+  const ta = f.querySelector('#cText'), wc = f.querySelector('#wc'), err = f.querySelector('#cerr');
+  ta.addEventListener('input', () => { const n = countWords(ta.value); wc.textContent = n; wc.style.color = n > MAX_WORDS ? '#ff9a8a' : ''; });
+  f.addEventListener('submit', async e => {
+    e.preventDefault();
+    err.textContent = '';
+    if (countWords(ta.value) > MAX_WORDS) { err.textContent = t('err_too_many_words', { max: MAX_WORDS }); return; }
+    try {
+      await api(`/api/apartments/${id}/comments`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...keyHeaders() },
+        body: JSON.stringify({ text: ta.value })
+      });
+      renderComments(id, box, isOwner);
+    } catch (ex) { err.textContent = errMsg(ex); }
+  });
+}
+
+/* ---------------- стикеры ---------------- */
+function placeSticker(img, s) {
+  img.style.left = (s.x * 100) + '%';
+  img.style.top = (s.y * 100) + '%';
+  img.style.width = (s.size * 100) + '%';
+  img.style.transform = `translate(-50%, -50%) rotate(${s.rot}deg)`;
+}
+function stickerImg(s) {
+  const it = stickerById[s.s];
+  if (!it) return null;
+  const img = document.createElement('img');
+  img.className = 'stk'; img.src = '/stickers/' + it.file; img.alt = ''; img.draggable = false;
+  placeSticker(img, s);
+  return img;
+}
+function pencilBtn(id) {
+  const el = document.createElement('span');
+  el.className = 'pencil'; el.setAttribute('role', 'button'); el.tabIndex = 0;
+  el.title = t('pencil'); el.setAttribute('aria-label', t('pencil'));
+  el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M3 21l3.6-.9L19.4 7.3a1.9 1.9 0 0 0 0-2.7l-.1-.1a1.9 1.9 0 0 0-2.7 0L3.9 17.4 3 21z" fill="currentColor"/></svg>';
+  const open = e => { e.preventDefault(); e.stopPropagation(); openStickerEditor(id); };
+  el.addEventListener('click', open);
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') open(e); });
+  return el;
+}
+
+function openStickerEditor(id) {
+  stopAll();
+  const a = apartments[id];
+  if (!a || !keys[id]) return;
+  let list = (a.stickers || []).filter(s => stickerById[s.s]).map(s => ({ ...s }));
+  let sel = -1, els = [];
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+
+  title.textContent = t('stk_title');
+  body.innerHTML = '';
+  overlay.hidden = false;
+  body.appendChild(mk('p', 'hint left', t('stk_hint')));
+
+  const stage = mk('div', 'stk-win c-' + (a.color || 'yellow'));
+  body.appendChild(stage);
+
+  const ctl = mk('div', 'stk-ctl off');
+  const lblSize = mk('label', '', t('stk_size')), size = Object.assign(document.createElement('input'), { type: 'range', min: 10, max: 90, value: 35 });
+  const lblRot = mk('label', '', t('stk_rotate')), rot = Object.assign(document.createElement('input'), { type: 'range', min: -180, max: 180, value: 0 });
+  const remove = mk('button', 'btn small ghost', t('stk_remove')); remove.type = 'button';
+  ctl.append(lblSize, size, lblRot, rot, remove);
+  body.appendChild(ctl);
+
+  const pal = mk('div', 'stk-pal');
+  stickerItems.forEach(it => {
+    const b = mk('button'); b.type = 'button'; b.title = it.id;
+    const im = document.createElement('img'); im.src = '/stickers/' + it.file; im.alt = '';
+    b.appendChild(im);
+    b.addEventListener('click', () => {
+      if (list.length >= MAX_STICKERS) { err.textContent = t('stk_limit', { max: MAX_STICKERS }); return; }
+      err.textContent = '';
+      list.push({ s: it.id, x: .5, y: .5, size: .35, rot: 0 });
+      sel = list.length - 1; render();
+    });
+    pal.appendChild(b);
+  });
+  body.appendChild(pal);
+
+  const err = mk('div', 'err');
+  body.appendChild(err);
+  const row = mk('div', 'row');
+  const done = mk('button', 'btn', t('stk_done')); done.type = 'button';
+  const cancel = mk('button', 'btn ghost', t('stk_cancel')); cancel.type = 'button';
+  row.append(done, cancel);
+  body.appendChild(row);
+
+  function syncControls() {
+    const on = sel >= 0 && list[sel];
+    ctl.classList.toggle('off', !on);
+    if (on) { size.value = Math.round(list[sel].size * 100); rot.value = Math.round(list[sel].rot); }
+    els.forEach((e, i) => e.classList.toggle('sel', i === sel));
+  }
+  function select(i) { sel = i; syncControls(); }
+
+  function render() {
+    stage.innerHTML = ''; els = [];
+    list.forEach((s, i) => {
+      const img = stickerImg(s);
+      img.classList.add('edit');
+      img.addEventListener('pointerdown', e => {
+        e.preventDefault(); e.stopPropagation();
+        select(i);
+        img.setPointerCapture(e.pointerId);
+        const r = stage.getBoundingClientRect();
+        const st = { x: e.clientX, y: e.clientY, sx: s.x, sy: s.y };
+        const move = ev => {
+          s.x = clamp(st.sx + (ev.clientX - st.x) / r.width, 0, 1);
+          s.y = clamp(st.sy + (ev.clientY - st.y) / r.height, 0, 1);
+          placeSticker(img, s);
+        };
+        const up = () => { img.removeEventListener('pointermove', move); img.removeEventListener('pointerup', up); img.removeEventListener('pointercancel', up); };
+        img.addEventListener('pointermove', move); img.addEventListener('pointerup', up); img.addEventListener('pointercancel', up);
+      });
+      stage.appendChild(img); els.push(img);
+    });
+    syncControls();
+  }
+  stage.addEventListener('pointerdown', e => { if (e.target === stage) select(-1); });
+  size.addEventListener('input', () => { if (sel >= 0) { list[sel].size = size.value / 100; placeSticker(els[sel], list[sel]); } });
+  rot.addEventListener('input', () => { if (sel >= 0) { list[sel].rot = +rot.value; placeSticker(els[sel], list[sel]); } });
+  remove.addEventListener('click', () => { if (sel >= 0) { list.splice(sel, 1); sel = -1; render(); } });
+  cancel.addEventListener('click', close);
+  done.addEventListener('click', async () => {
+    err.textContent = '';
+    try {
+      const r = await api(`/api/apartments/${id}/stickers`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] },
+        body: JSON.stringify({ stickers: list })
+      });
+      apartments[id].stickers = r.stickers; paint(); close();
+    } catch (ex) { err.textContent = errMsg(ex); }
+  });
+  render();
+}
+
+/* ---------------- подъезд, обновление, старт ---------------- */
+$('#door').addEventListener('click', () => {
+  const own = myApt();
+  if (own) { openApartment(own); return; }
+  const free = [];
+  for (let f = 1; f <= FLOORS; f++) for (let n = 1; n <= PER_FLOOR; n++) if (!apartments[`${f}-${n}`]) free.push(`${f}-${n}`);
+  if (!free.length) { title.textContent = t('house_full'); body.innerHTML = ''; const p = document.createElement('p'); p.className = 'letter'; p.textContent = t('house_full_text'); body.appendChild(p); overlay.hidden = false; return; }
+  openApartment(free[Math.floor(Math.random() * free.length)]);
+});
+
+async function refresh() {
+  apartments = await api('/api/apartments');
+  // ключи от квартир, которых больше нет, выбрасываем
+  let changed = false;
+  for (const id of Object.keys(keys)) if (!apartments[id]) { delete keys[id]; changed = true; }
+  if (changed) saveKeys();
+  paint();
+}
+
+async function init() {
+  buildHouse();
+  try {
+    const st = await api('/api/stickers');
+    MAX_STICKERS = st.max; stickerItems = st.items;
+    st.items.forEach(i => { stickerById[i.id] = i; });
+  } catch {}
+  songs = await api('/api/songs');
+  songs.forEach(g => g.songs.forEach(s => { s.artist = g.artist; songById[s.id] = s; }));
+  await refresh();
+  setInterval(() => { if (overlay.hidden) refresh().catch(() => {}); }, 20000);
+}
+initLang();
+document.addEventListener('langchange', paint);
+init().catch(e => { $('#count').textContent = t('no_server') + ': ' + e.message; });
+
+/* снег */
+(() => {
+  const c = $('#snow'), ctx = c.getContext('2d');
+  let w, h, flakes = [];
+  function resize() {
+    w = c.width = innerWidth; h = c.height = innerHeight;
+    flakes = Array.from({ length: Math.min(180, Math.floor(w * h / 9000)) }, () => ({
+      x: Math.random() * w, y: Math.random() * h, r: Math.random() * 2.2 + .6,
+      s: Math.random() * .8 + .3, p: Math.random() * Math.PI * 2
+    }));
+  }
+  addEventListener('resize', resize); resize();
+  let t = 0;
+  (function tick() {
+    t += .01; ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(235,242,255,.85)';
+    for (const f of flakes) {
+      f.y += f.s * (1 + f.r / 3); f.x += Math.sin(t + f.p) * .4 + .15;
+      if (f.y > h) { f.y = -5; f.x = Math.random() * w; }
+      if (f.x > w) f.x = 0;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill();
+    }
+    requestAnimationFrame(tick);
+  })();
+})();
