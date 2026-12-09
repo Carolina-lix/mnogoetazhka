@@ -144,11 +144,33 @@ async function lookupPreview(song) {
   return null;
 }
 
+/* полный трек: ищем первое видео на YouTube (если id не задан вручную в songs.json) */
+const ytMisses = new Map();
+async function lookupYoutube(song) {
+  try {
+    const q = encodeURIComponent(song.artist + ' ' + song.title);
+    const r = await fetch('https://www.youtube.com/results?search_query=' + q, {
+      headers: { 'Accept-Language': 'en-US,en;q=0.8', 'Cookie': 'CONSENT=YES+1; SOCS=CAI', 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!r.ok) return null;
+    const html = await r.text();
+    const m = /"videoRenderer":\{"videoId":"([\w-]{11})"/.exec(html) || /"videoId":"([\w-]{11})"/.exec(html);
+    return m ? m[1] : null;
+  } catch { return null; }
+}
+
 async function previewFor(songId) {
   const song = songMap[songId];
   if (!song) return null;
   const search = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(song.artist + ' ' + song.title);
   if (song.youtubeId) return { kind: 'youtube', id: song.youtubeId };
+  if (previews['yt:' + songId]) return { kind: 'youtube', id: previews['yt:' + songId] };
+  if (!ytMisses.has(songId) || Date.now() - ytMisses.get(songId) > 600000) {
+    const id = await lookupYoutube(song);
+    if (id) { previews['yt:' + songId] = id; try { atomicWrite(PREVIEW_FILE, previews); } catch {} return { kind: 'youtube', id }; }
+    ytMisses.set(songId, Date.now());
+  }
   if (previews[songId]) return { kind: 'audio', url: previews[songId] };
   if (misses.has(songId) && Date.now() - misses.get(songId) < 600000) return { kind: 'none', search };
   const url = await lookupPreview(song);

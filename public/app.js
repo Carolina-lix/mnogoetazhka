@@ -88,13 +88,23 @@ const previewCache = {};
 function stopAll() {
   audio.pause();
   audio.onended = audio.ontimeupdate = audio.onloadedmetadata = audio.onerror = null;
-  document.querySelectorAll('iframe.player').forEach(f => f.remove());
+  document.querySelectorAll('iframe.player, .pv-note').forEach(f => f.remove());
   if (current) { current.btn.textContent = t('play'); current = null; }
+}
+
+const fmtTime = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+function parseTime(v) {   // «01:35», «1:35» или просто секунды -> секунды, иначе null
+  v = String(v).trim();
+  let m = /^(\d{1,2}):([0-5]?\d)$/.exec(v);
+  if (m) return +m[1] * 60 + +m[2];
+  if (/^\d{1,4}$/.test(v)) return +v;
+  return null;
 }
 
 async function playClip(songId, start, end, btn, wrap) {
   if (current && current.btn === btn) { stopAll(); return; }
   stopAll();
+  wrap.querySelectorAll('.pv-note').forEach(n => n.remove());
   current = { btn, wrap };
   btn.textContent = t('loading');
   let info = previewCache[songId];
@@ -104,9 +114,11 @@ async function playClip(songId, start, end, btn, wrap) {
 
   if (info.kind === 'audio') {
     audio.src = info.url;
+    const short = start >= 29 || end > 31;   // превью длится только 30 секунд
+    if (short) wrap.querySelectorAll('.pv-note').forEach(n => n.remove());
+    if (short) { const n = document.createElement('p'); n.className = 'hint left pv-note'; n.textContent = t('preview_only'); wrap.appendChild(n); }
     audio.onloadedmetadata = () => {
-      const s = start < (audio.duration || 30) - 1 ? start : 0;
-      audio.currentTime = s;
+      audio.currentTime = start < (audio.duration || 30) - 1 ? start : 0;
       audio.play().catch(() => stopAll());
     };
     audio.ontimeupdate = () => { if (audio.currentTime >= end) stopAll(); };
@@ -213,10 +225,9 @@ function form(id, a) {
     <select id="fSong"><option value="">${t('silence')}</option>${opts}</select>
     <div class="clip" id="clipRow">
       <span>${t('clip_from')}</span>
-      <input id="fStart" type="number" min="0" max="600" value="0">
+      <input id="fStart" type="text" inputmode="numeric" placeholder="00:00" maxlength="5" autocomplete="off" value="00:00">
       <span>${t('clip_to')}</span>
-      <input id="fEnd" type="number" min="1" max="600" value="30">
-      <span>${t('clip_sec')}</span>
+      <input id="fEnd" type="text" inputmode="numeric" placeholder="00:30" maxlength="5" autocomplete="off" value="00:30">
       <span id="tryWrap"></span>
     </div>
     <div class="hint left">${t('clip_hint')}</div>
@@ -231,7 +242,7 @@ function form(id, a) {
   const sel = f.querySelector('#fSong'), st = f.querySelector('#fStart'), en = f.querySelector('#fEnd');
   if (a) {
     f.querySelector('#fName').value = (a.name === 'Жилец' ? '' : a.name); msg.value = a.message; cnt.textContent = a.message.length;
-    st.value = a.clipStart; en.value = a.clipEnd;
+    st.value = fmtTime(a.clipStart); en.value = fmtTime(a.clipEnd);
   }
   msg.addEventListener('input', () => cnt.textContent = msg.value.length);
 
@@ -249,14 +260,21 @@ function form(id, a) {
     sw.appendChild(b);
   });
 
+  function readClip() {
+    const s0 = parseTime(st.value), e0 = parseTime(en.value);
+    if (s0 === null || e0 === null || e0 <= s0 || e0 > 600) return null;
+    return { start: s0, end: e0 };
+  }
   // кнопка проверки отрывка
   const tryWrap = f.querySelector('#tryWrap');
   const tryBtn = document.createElement('button');
   tryBtn.type = 'button'; tryBtn.className = 'btn small ghost'; tryBtn.textContent = t('play');
   tryBtn.addEventListener('click', () => {
     if (!sel.value) { f.querySelector('#err').textContent = t('pick_song_first'); return; }
+    const c = readClip();
+    if (!c) { f.querySelector('#err').textContent = t('clip_bad'); return; }
     f.querySelector('#err').textContent = '';
-    playClip(sel.value, +st.value || 0, +en.value || 30, tryBtn, tryWrap);
+    playClip(sel.value, c.start, c.end, tryBtn, tryWrap);
   });
   tryWrap.appendChild(tryBtn);
   sel.addEventListener('change', stopAll);
@@ -264,13 +282,15 @@ function form(id, a) {
   f.addEventListener('submit', async e => {
     e.preventDefault();
     const err = f.querySelector('#err'); err.textContent = '';
+    const clip = readClip();
+    if (!clip) { err.textContent = t('clip_bad'); return; }
     try {
       const r = await api(`/api/apartments/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '', ...keyHeaders() },
         body: JSON.stringify({
           name: f.querySelector('#fName').value, message: msg.value, songId: sel.value,
-          color, clipStart: +st.value, clipEnd: +en.value
+          color, clipStart: clip.start, clipEnd: clip.end
         })
       });
       if (r.token) { keys[id] = r.token; saveKeys(); }
