@@ -1,13 +1,77 @@
 {
   "max": 5,
   "items": [
-    { "id": "cat-dumb", "file": "cat-dumb.png" },
-    { "id": "cat-love", "file": "cat-love.png" },
-    { "id": "cat-cry", "file": "cat-cry.png" },
-    { "id": "cat-question", "file": "cat-question.png" },
-    { "id": "cat-eyes", "file": "cat-eyes.png" },
-    { "id": "cat-black", "file": "cat-black.png" },
-    { "id": "mouse-sad", "file": "mouse-sad.png" },
-    { "id": "mouse-stand", "file": "mouse-stand.png" }
+    {
+      "id": "cat-dumb",
+      "file": "cat-dumb.png"
+    },
+    {
+      "id": "cat-love",
+      "file": "cat-love.png"
+    },
+    {
+      "id": "cat-cry",
+      "file": "cat-cry.png"
+    },
+    {
+      "id": "cat-question",
+      "file": "cat-question.png"
+    },
+    {
+      "id": "cat-eyes",
+      "file": "cat-eyes.png"
+    },
+    {
+      "id": "cat-black",
+      "file": "cat-black.png"
+    },
+    {
+      "id": "mouse-sad",
+      "file": "mouse-sad.png"
+    },
+    {
+      "id": "mouse-stand",
+      "file": "mouse-stand.png"
+    },
+    {
+      "id": "alien-cat",
+      "file": "alien-cat.png"
+    },
+    {
+      "id": "alien",
+      "file": "alien.png"
+    },
+    {
+      "id": "cat-angry",
+      "file": "cat-angry.png"
+    },
+    {
+      "id": "cat-blue-drops",
+      "file": "cat-blue-drops.png"
+    },
+    {
+      "id": "cat-green-tongue",
+      "file": "cat-green-tongue.png"
+    },
+    {
+      "id": "cat-grey-question",
+      "file": "cat-grey-question.png"
+    },
+    {
+      "id": "cat-happy",
+      "file": "cat-happy.png"
+    },
+    {
+      "id": "cat-headphones",
+      "file": "cat-headphones.png"
+    },
+    {
+      "id": "cat-navy-cry",
+      "file": "cat-navy-cry.png"
+    },
+    {
+      "id": "cat-pink-heart",
+      "file": "cat-pink-heart.png"
+    }
   ]
 }
