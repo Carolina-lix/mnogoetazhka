@@ -1,9 +1,29 @@
 {
   "max": 10,
   "items": [
-    { "id": "bear", "file": "bear.png" },
-    { "id": "orca", "file": "orca.png" },
-    { "id": "cat-long", "file": "cat-long.png" },
-    { "id": "foxy", "file": "foxy.png" }
+    {
+      "id": "bear",
+      "file": "bear.png"
+    },
+    {
+      "id": "orca",
+      "file": "orca.png"
+    },
+    {
+      "id": "cat-long",
+      "file": "cat-long.png"
+    },
+    {
+      "id": "foxy",
+      "file": "foxy.png"
+    },
+    {
+      "id": "wand",
+      "file": "wand.png"
+    },
+    {
+      "id": "doodle",
+      "file": "doodle.png"
+    }
   ]
 }
