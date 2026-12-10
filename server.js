@@ -70,10 +70,16 @@ async function persist() {
 const save = () => { persist(); };
 const hash = t => crypto.createHash('sha256').update(String(t)).digest('hex');
 
+const ROOM_OPTS = {
+  bed: ['red', 'orange', 'yellow', 'green', 'blue', 'navy', 'violet', 'pink', 'white', 'black'],
+  chair: ['red', 'orange', 'yellow', 'green', 'blue', 'navy', 'violet', 'pink', 'white', 'black'],
+  wall: ['dbrown', 'lbrown', 'white', 'black', 'mint']
+};
 const pub = a => ({
   name: a.name, message: a.message, songId: a.songId, color: a.color || 'yellow',
   clipStart: a.clipStart ?? 0, clipEnd: a.clipEnd ?? 30, at: a.at, comments: (a.comments || []).length,
-  stickers: a.stickers || []
+  stickers: a.stickers || [],
+  room: a.room || {}
 });
 const publicAll = () => Object.fromEntries(Object.entries(db).map(([id, a]) => [id, pub(a)]));
 
@@ -232,6 +238,22 @@ async function api(req, res, url) {
       return send(res, 200, { ok: true });
     }
     return send(res, 405, { error: 'method not allowed' });
+  }
+
+  // обстановка комнаты (только хозяин)
+  m = /^\/api\/apartments\/(\d+-\d+)\/room$/.exec(url);
+  if (m && validId(m[1]) && req.method === 'PUT') {
+    const id = m[1], apt = db[id];
+    if (!apt) return send(res, 404, { error: 'Квартира пуста.', code: 'no_apt' });
+    if (apt.tokenHash !== hash(req.headers['x-token'] || '')) return send(res, 403, { error: 'Это не твоя квартира.', code: 'not_yours' });
+    if (limited(ip)) return send(res, 429, { error: 'Слишком часто. Подожди минутку.', code: 'rate' });
+    let body;
+    try { body = await readBody(req); } catch { return send(res, 400, { error: 'bad request' }); }
+    const room = {};
+    for (const k of Object.keys(ROOM_OPTS)) if (ROOM_OPTS[k].includes(body[k])) room[k] = body[k];
+    apt.room = room;
+    save();
+    return send(res, 200, { ok: true, room });
   }
 
   // стикеры на окне (только хозяин)

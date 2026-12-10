@@ -289,3 +289,43 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .stk-pal button { width: 54px; height: 54px; background: #d9dfeb; border: 1px solid #5a4a2c; border-radius: 6px; padding: 4px; cursor: pointer; }
 .stk-pal button:hover { border-color: var(--accent); }
 .stk-pal img { width: 100%; height: 100%; object-fit: contain; }
+
+/* комната */
+.rm-wall { fill: var(--wall); } .rm-wall-side { fill: var(--wall-d); }
+.rm-curtain { fill: #b9a766; }
+.rm-chair-fill { fill: var(--chair); } .rm-bed-fill { fill: var(--bed); }
+.rm-snow circle { animation: rmsnow 6s linear infinite; }
+@keyframes rmsnow { from { transform: translateY(-6px); } to { transform: translateY(14px); } }
+.rm-steam { animation: steam 4s ease-in-out infinite; }
+@keyframes steam { 50% { opacity: .5; transform: translateY(-2px); } }
+
+/* комната внутри карточки */
+.room-wrap { position: relative; }
+.room-scene:empty, .room-bar:empty, .room-deco:empty { display: none; }
+.card.room { width: min(980px, 100%, calc((92vh - 70px) * 1.126)); padding: 12px 12px 12px; background: #0d0f16; border-color: #3a3426; }
+.card.room h2 { position: absolute; z-index: 6; top: 12px; right: 52px; font-size: 18px; margin: 0; color: #e6d9b8; text-shadow: 0 1px 6px #000; pointer-events: none; }
+.card.room .close { z-index: 7; top: 14px; right: 18px; color: #e6d9b8; text-shadow: 0 1px 6px #000; }
+.card.room .room-scene { aspect-ratio: 563 / 500; border-radius: 4px; overflow: hidden; }
+.card.room .rm-svg { display: block; width: 100%; height: 100%; }
+.rm-dock { position: absolute; z-index: 5; top: 12px; left: 12px; display: flex; gap: 8px; }
+.rm-ib { width: 40px; height: 40px; border-radius: 50%; border: 1px solid #6a5a36; background: rgba(20, 17, 10, .82); color: #f3dca0; cursor: pointer; display: grid; place-items: center; }
+.rm-ib:hover { background: rgba(60, 48, 20, .95); color: #fff; }
+.rm-song { position: absolute; z-index: 5; top: 62px; left: 12px; width: min(260px, 42%); }
+.rm-song .song { background: rgba(14, 12, 8, .85); padding: 8px 10px; font-size: 15px; }
+.rm-song .player { width: 100%; margin-top: 8px; }
+.card.room #cardBody, .card.room .room-deco {
+  position: absolute; z-index: 4; right: 10px; bottom: 10px; width: min(46%, 420px); max-height: calc(100% - 20px); overflow: auto;
+  background: rgba(24, 20, 13, .92); border: 1px solid #5a4a2c; border-radius: 6px; padding: 16px 16px 14px;
+  box-shadow: 0 0 40px rgba(0, 0, 0, .6);
+}
+.card.room #cardBody textarea { min-height: 110px; }
+.card.room.collapsed #cardBody, .card.room.collapsed .room-deco, .card.room.deco #cardBody, .card:not(.deco) .room-deco { display: none; }
+.room-deco h3 { font-weight: 400; font-size: 21px; margin: 0 0 6px; }
+.rsws { display: flex; flex-wrap: wrap; gap: 8px; }
+.rsw { width: 30px; height: 30px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .25); cursor: pointer; padding: 0; }
+.rsw.sel { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+@media (max-width: 760px) {
+  .card.room { width: 100%; }
+  .card.room #cardBody, .card.room .room-deco { position: static; width: auto; max-height: none; margin-top: 10px; }
+  .rm-song { width: min(230px, 62%); }
+}

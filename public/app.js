@@ -102,6 +102,7 @@ function parseTime(v) {   // «01:35», «1:35» или просто секун�
 }
 
 async function playClip(songId, start, end, btn, wrap) {
+  const auto = btn.dataset.auto === '1'; delete btn.dataset.auto;   // автозапуск при входе в комнату
   if (current && current.btn === btn) { stopAll(); return; }
   stopAll();
   wrap.querySelectorAll('.pv-note').forEach(n => n.remove());
@@ -136,7 +137,7 @@ async function playClip(songId, start, end, btn, wrap) {
   } else {
     // трек не нашёлся: открываем поиск
     btn.textContent = t('play'); current = null;
-    window.open(info.search, '_blank', 'noopener');
+    if (!auto) window.open(info.search, '_blank', 'noopener');
   }
 }
 
@@ -160,13 +161,80 @@ function songBlock(songId, start, end) {
 
 /* ---------------- окно-карточка ---------------- */
 const overlay = $('#overlay'), body = $('#cardBody'), title = $('#cardTitle');
-function close() { stopAll(); overlay.hidden = true; body.innerHTML = ''; }
+const card = $('.card'), scene = $('#roomScene'), bar = $('#roomBar'), deco = $('#roomDeco');
+function leaveRoom() { card.classList.remove('room', 'collapsed', 'deco'); scene.innerHTML = ''; bar.innerHTML = ''; deco.innerHTML = ''; }
+function close() { stopAll(); leaveRoom(); overlay.hidden = true; body.innerHTML = ''; }
 $('#close').addEventListener('click', close);
 overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 
+const ICON_NOTE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
+const ICON_SOFA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/></svg>';
+const iconBtn = (svg, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rm-ib'; b.innerHTML = svg; b.title = label; b.setAttribute('aria-label', label); return b; };
+
+function enterRoom(id, a, mine) {
+  card.classList.add('room'); card.classList.remove('collapsed', 'deco');
+  if (mine) card.classList.add('collapsed');   // хозяин сначала видит комнату, меню открывается кнопкой
+  scene.innerHTML = roomSvg();
+  const svg = scene.firstElementChild;
+  applyRoom(svg, a.room);
+  bar.innerHTML = '';
+  const dock = document.createElement('div'); dock.className = 'rm-dock';
+  const bMenu = iconBtn(ICON_NOTE, t('room_menu'));
+  bMenu.addEventListener('click', () => { card.classList.remove('deco'); card.classList.toggle('collapsed'); });
+  dock.appendChild(bMenu);
+  if (mine) {
+    const bDeco = iconBtn(ICON_SOFA, t('room_deco'));
+    bDeco.addEventListener('click', () => openDeco(id, a, svg));
+    dock.appendChild(bDeco);
+  }
+  bar.appendChild(dock);
+  const sb = songBlock(a.songId, a.clipStart, a.clipEnd);
+  if (sb) {
+    sb.classList.add('rm-song'); bar.appendChild(sb);
+    setTimeout(() => { const pb = sb.querySelector('button'); if (pb && !overlay.hidden) { pb.dataset.auto = '1'; pb.click(); } }, 60);   // музыка включается при входе
+  }
+}
+
+function openDeco(id, a, svg) {
+  card.classList.add('deco'); card.classList.remove('collapsed');
+  const orig = Object.assign({}, ROOM_DEFAULT, a.room), cur = Object.assign({}, orig);
+  deco.innerHTML = '';
+  const h = document.createElement('h3'); h.textContent = t('room_deco'); deco.appendChild(h);
+  const rows = [['bed', 'room_bed', ROOM_COLORS, 'c_'], ['chair', 'room_chair', ROOM_COLORS, 'c_'], ['wall', 'room_wall', WALL_COLORS, 'w_']];
+  rows.forEach(([key, label, palette, pre]) => {
+    const l = document.createElement('label'); l.textContent = t(label); deco.appendChild(l);
+    const row = document.createElement('div'); row.className = 'rsws';
+    Object.keys(palette).forEach(name => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'rsw' + (cur[key] === name ? ' sel' : '');
+      b.style.background = palette[name];
+      const nm = t((key === 'wall' && (name === 'white' || name === 'black') ? 'c_' : pre) + name);
+      b.title = nm; b.setAttribute('aria-label', nm);
+      b.addEventListener('click', () => {
+        cur[key] = name; applyRoom(svg, cur);
+        row.querySelectorAll('.rsw').forEach(x => x.classList.toggle('sel', x === b));
+      });
+      row.appendChild(b);
+    });
+    deco.appendChild(row);
+  });
+  const err = document.createElement('div'); err.className = 'err'; deco.appendChild(err);
+  const rowB = document.createElement('div'); rowB.className = 'row';
+  const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = t('stk_done');
+  const no = document.createElement('button'); no.type = 'button'; no.className = 'btn ghost'; no.textContent = t('stk_cancel');
+  ok.addEventListener('click', async () => {
+    try {
+      const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify(cur) });
+      a.room = r.room; if (apartments[id]) apartments[id].room = r.room;
+      card.classList.remove('deco');
+    } catch (ex) { err.textContent = errMsg(ex); }
+  });
+  no.addEventListener('click', () => { applyRoom(svg, orig); card.classList.remove('deco'); });
+  rowB.append(ok, no); deco.appendChild(rowB);
+}
+
 function openApartment(id) {
-  stopAll();
+  stopAll(); leaveRoom();
   const a = apartments[id];
   const mine = !!keys[id];
   title.textContent = t('apt', { n: aptNumber(id) });
@@ -193,12 +261,12 @@ function openApartment(id) {
     const sign = document.createElement('p'); sign.className = 'sign';
     sign.textContent = `— ${dn(a.name)}, ${fmtDate(a.at)}`;
     body.append(letter, sign);
-    const sb = songBlock(a.songId, a.clipStart, a.clipEnd); if (sb) body.appendChild(sb);
+    enterRoom(id, a, false);
     addComments(id, false);
     return;
   }
   form(id, a);
-  if (a) addComments(id, true);
+  if (a) { enterRoom(id, a, true); addComments(id, true); }
 }
 
 function form(id, a) {
@@ -295,7 +363,7 @@ function form(id, a) {
       });
       if (r.token) { keys[id] = r.token; saveKeys(); }
       apartments[id] = r.apartment;
-      paint(); close();
+      paint(); openApartment(id);   // после заселения открывается комната
     } catch (ex) { err.textContent = errMsg(ex); if (ex.code === 'taken') refresh(); }
   });
 
