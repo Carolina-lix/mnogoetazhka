@@ -3,6 +3,7 @@ const COLORS = ['red', 'pink', 'green', 'blue', 'yellow', 'violet'];
 const $ = s => document.querySelector(s);
 let songs = [], apartments = {}, songById = {};
 let MAX_STICKERS = 5, stickerById = {}, stickerItems = [];
+let MAX_DECOR = 10, decorById = {}, decorItems = [];
 
 // ключи от своих квартир хранятся в браузере
 const keys = (() => { try { return JSON.parse(localStorage.getItem('keys') || '{}'); } catch { return {}; } })();
@@ -21,7 +22,7 @@ async function api(path, opts = {}) {
 }
 // текст ошибки на выбранном языке (сервер присылает код ошибки)
 function errMsg(e) {
-  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : MAX_WORDS });
+  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : e.code === 'too_many_items' ? MAX_DECOR : MAX_WORDS });
   if (e instanceof TypeError) return t('err_network');
   return (e && e.message) || t('err_generic');
 }
@@ -172,12 +173,30 @@ const ICON_NOTE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" s
 const ICON_SOFA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/></svg>';
 const iconBtn = (svg, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rm-ib'; b.innerHTML = svg; b.title = label; b.setAttribute('aria-label', label); return b; };
 
+function itemEl(it, idx) {
+  const d = decorById[it.s]; if (!d) return null;
+  const img = document.createElement('img');
+  img.className = 'rm-item'; img.alt = ''; img.draggable = false; img.src = 'decor/' + d.file;
+  img.style.left = it.x * 100 + '%'; img.style.top = it.y * 100 + '%'; img.style.width = it.size * 100 + '%';
+  img.style.transform = `translate(-50%,-50%) rotate(${it.rot}deg)`;
+  img.style.zIndex = 1 + Math.round(it.y * 100);
+  if (idx !== undefined) img.dataset.i = idx;
+  return img;
+}
+function drawItems(layer, items) {
+  layer.innerHTML = '';
+  items.forEach((it, i) => { const e = itemEl(it, i); if (e) layer.appendChild(e); });
+}
+
 function enterRoom(id, a, mine) {
   card.classList.add('room'); card.classList.remove('collapsed', 'deco');
   if (mine) card.classList.add('collapsed');   // хозяин сначала видит комнату, меню открывается кнопкой
   scene.innerHTML = roomSvg();
   const svg = scene.firstElementChild;
   applyRoom(svg, a.room);
+  const layer = document.createElement('div'); layer.className = 'rm-items'; layer.id = 'roomItems';
+  scene.appendChild(layer);
+  drawItems(layer, (a.room && a.room.items) || []);
   bar.innerHTML = '';
   const dock = document.createElement('div'); dock.className = 'rm-dock';
   const bMenu = iconBtn(ICON_NOTE, t('room_menu'));
@@ -218,18 +237,78 @@ function openDeco(id, a, svg) {
     });
     deco.appendChild(row);
   });
+  // предметы: ставим, двигаем, меняем размер и поворот
+  const layer = $('#roomItems');
+  const list = ((a.room && a.room.items) || []).map(x => Object.assign({}, x));
+  const origList = list.map(x => Object.assign({}, x));
+  let sel = null;
+  const li = document.createElement('label'); li.textContent = t('room_items'); deco.appendChild(li);
+  const cnt = document.createElement('span'); cnt.className = 'rcnt'; li.appendChild(cnt);
+  const hint = document.createElement('div'); hint.className = 'hint left'; hint.textContent = t('room_add_hint'); deco.appendChild(hint);
+  const pal = document.createElement('div'); pal.className = 'ritems'; deco.appendChild(pal);
+  const ctl = document.createElement('div'); ctl.className = 'rctl'; deco.appendChild(ctl);
+  const draw = () => {
+    drawItems(layer, list);
+    layer.classList.add('edit');
+    layer.querySelectorAll('.rm-item').forEach(img => {
+      const i = +img.dataset.i;
+      if (i === sel) img.classList.add('sel');
+      img.addEventListener('pointerdown', e => {
+        e.preventDefault(); sel = i; img.setPointerCapture(e.pointerId);
+        layer.querySelectorAll('.rm-item').forEach(x => x.classList.toggle('sel', x === img));
+        const r = layer.getBoundingClientRect(), it = list[i];
+        const dx = it.x - (e.clientX - r.left) / r.width, dy = it.y - (e.clientY - r.top) / r.height;
+        const mv = ev => {
+          it.x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width + dx));
+          it.y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height + dy));
+          img.style.left = it.x * 100 + '%'; img.style.top = it.y * 100 + '%'; img.style.zIndex = 1 + Math.round(it.y * 100);
+        };
+        const up = () => { img.removeEventListener('pointermove', mv); img.removeEventListener('pointerup', up); img.removeEventListener('pointercancel', up); renderCtl(); };
+        img.addEventListener('pointermove', mv); img.addEventListener('pointerup', up); img.addEventListener('pointercancel', up);
+      });
+    });
+    cnt.textContent = ` ${list.length} / ${MAX_DECOR}`;
+  };
+  const renderCtl = () => {
+    ctl.innerHTML = '';
+    if (sel === null || !list[sel]) return;
+    const it = list[sel];
+    const mk = (label, min, max, step, val, fn) => {
+      const l = document.createElement('label'); l.textContent = label;
+      const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = val;
+      r.addEventListener('input', () => { fn(+r.value); const img = layer.querySelector(`.rm-item[data-i="${sel}"]`); if (img) { img.style.width = it.size * 100 + '%'; img.style.transform = `translate(-50%,-50%) rotate(${it.rot}deg)`; } });
+      ctl.append(l, r);
+    };
+    mk(t('stk_size'), .05, .8, .01, it.size, v => it.size = v);
+    mk(t('stk_rotate'), -180, 180, 1, it.rot, v => it.rot = v);
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn ghost small'; rm.textContent = t('stk_remove');
+    rm.addEventListener('click', () => { list.splice(sel, 1); sel = null; draw(); renderCtl(); });
+    ctl.appendChild(rm);
+  };
+  decorItems.forEach(d => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ritem';
+    const im = document.createElement('img'); im.src = 'decor/' + d.file; im.alt = ''; b.appendChild(im);
+    b.addEventListener('click', () => {
+      if (list.length >= MAX_DECOR) { err.textContent = t('err_too_many_items', { max: MAX_DECOR }); return; }
+      err.textContent = '';
+      list.push({ s: d.id, x: .5, y: .72, size: .2, rot: 0 }); sel = list.length - 1; draw(); renderCtl();
+    });
+    pal.appendChild(b);
+  });
   const err = document.createElement('div'); err.className = 'err'; deco.appendChild(err);
+  draw();
   const rowB = document.createElement('div'); rowB.className = 'row';
   const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = t('stk_done');
   const no = document.createElement('button'); no.type = 'button'; no.className = 'btn ghost'; no.textContent = t('stk_cancel');
   ok.addEventListener('click', async () => {
     try {
-      const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify(cur) });
+      const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify(Object.assign({}, cur, { items: list })) });
       a.room = r.room; if (apartments[id]) apartments[id].room = r.room;
+      layer.classList.remove('edit'); drawItems(layer, r.room.items || []);
       card.classList.remove('deco');
     } catch (ex) { err.textContent = errMsg(ex); }
   });
-  no.addEventListener('click', () => { applyRoom(svg, orig); card.classList.remove('deco'); });
+  no.addEventListener('click', () => { applyRoom(svg, orig); layer.classList.remove('edit'); drawItems(layer, origList); card.classList.remove('deco'); });
   rowB.append(ok, no); deco.appendChild(rowB);
 }
 
@@ -592,6 +671,11 @@ async function init() {
     const st = await api('/api/stickers');
     MAX_STICKERS = st.max; stickerItems = st.items;
     st.items.forEach(i => { stickerById[i.id] = i; });
+  } catch {}
+  try {
+    const dc = await api('/api/decor');
+    MAX_DECOR = dc.max; decorItems = dc.items;
+    dc.items.forEach(i => { decorById[i.id] = i; });
   } catch {}
   songs = await api('/api/songs');
   songs.forEach(g => g.songs.forEach(s => { s.artist = g.artist; songById[s.id] = s; }));

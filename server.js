@@ -38,6 +38,12 @@ async function redis(...command) {
   return j.result;
 }
 
+// Предметы для комнаты: decor.json + картинки в public/decor/
+let decorSet = { max: 10, items: [] };
+try { decorSet = JSON.parse(fs.readFileSync(path.join(__dirname, 'decor.json'), 'utf8')); } catch {}
+const decorIds = new Set((decorSet.items || []).map(i => i.id));
+const MAX_DECOR = decorSet.max || 10;
+
 // Набор стикеров: stickers.json + картинки в public/stickers/
 let stickerSet = { max: 5, items: [] };
 try { stickerSet = JSON.parse(fs.readFileSync(path.join(__dirname, 'stickers.json'), 'utf8')); } catch {}
@@ -192,6 +198,7 @@ async function api(req, res, url) {
   if (req.method === 'GET' && url === '/api/songs') return send(res, 200, artists);
   if (req.method === 'GET' && url === '/api/apartments') return send(res, 200, publicAll());
   if (req.method === 'GET' && url === '/api/colors') return send(res, 200, COLORS);
+  if (req.method === 'GET' && url === '/api/decor') return send(res, 200, { max: MAX_DECOR, items: decorSet.items || [] });
   if (req.method === 'GET' && url === '/api/stickers') return send(res, 200, { max: MAX_STICKERS, items: stickerSet.items || [] });
 
   let m = /^\/api\/preview\/([\w-]+)$/.exec(url);
@@ -249,8 +256,15 @@ async function api(req, res, url) {
     if (limited(ip)) return send(res, 429, { error: 'Слишком часто. Подожди минутку.', code: 'rate' });
     let body;
     try { body = await readBody(req); } catch { return send(res, 400, { error: 'bad request' }); }
-    const room = {};
+    const room = Object.assign({}, apt.room || {});
     for (const k of Object.keys(ROOM_OPTS)) if (ROOM_OPTS[k].includes(body[k])) room[k] = body[k];
+    if (Array.isArray(body.items)) {
+      if (body.items.length > MAX_DECOR) return send(res, 400, { error: 'Слишком много предметов.', code: 'too_many_items' });
+      const num = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1000) / 1000 : def; };
+      room.items = body.items.filter(s => s && decorIds.has(s.s)).map(s => ({
+        s: s.s, x: num(s.x, 0, 1, .5), y: num(s.y, 0, 1, .5), size: num(s.size, .05, .8, .22), rot: num(s.rot, -180, 180, 0)
+      }));
+    }
     apt.room = room;
     save();
     return send(res, 200, { ok: true, room });
