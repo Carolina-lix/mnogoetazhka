@@ -41,6 +41,8 @@ async function redis(...command) {
 // Предметы для комнаты: decor.json + картинки в public/decor/
 let decorSet = { max: 10, items: [] };
 try { decorSet = JSON.parse(fs.readFileSync(path.join(__dirname, 'decor.json'), 'utf8')); } catch {}
+let CHAR_N = { skin: 5, hair: 51, eye: 15, nose: 6, lip: 12 };
+try { const cj = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'char', 'char.json'), 'utf8')); CHAR_N = { skin: cj.heads.length, hair: cj.hair.length, eye: cj.eyes.length, nose: cj.noses.length, lip: cj.lips.length }; } catch {}
 const decorIds = new Set((decorSet.items || []).map(i => i.id));
 const MAX_DECOR = decorSet.max || 10;
 
@@ -258,6 +260,12 @@ async function api(req, res, url) {
     try { body = await readBody(req); } catch { return send(res, 400, { error: 'bad request' }); }
     const room = Object.assign({}, apt.room || {});
     for (const k of Object.keys(ROOM_OPTS)) if (ROOM_OPTS[k].includes(body[k])) room[k] = body[k];
+    if (body.char === null) delete room.char;
+    else if (body.char && typeof body.char === 'object') {
+      const ri = (v, lo, hi) => { v = Math.round(Number(v)); return Number.isFinite(v) && v >= lo && v < hi ? v : null; };
+      const c = { skin: ri(body.char.skin, 0, CHAR_N.skin), hair: ri(body.char.hair, 0, CHAR_N.hair), eye: ri(body.char.eye, 0, CHAR_N.eye), nose: ri(body.char.nose, -1, CHAR_N.nose), lip: ri(body.char.lip, -1, CHAR_N.lip) };
+      if (Object.values(c).every(v => v !== null)) room.char = c;
+    }
     if (Array.isArray(body.items)) {
       if (body.items.length > MAX_DECOR) return send(res, 400, { error: 'Слишком много предметов.', code: 'too_many_items' });
       const num = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 1000) / 1000 : def; };

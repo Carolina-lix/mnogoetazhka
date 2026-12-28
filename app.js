@@ -3,6 +3,7 @@ const COLORS = ['red', 'pink', 'green', 'blue', 'yellow', 'violet'];
 const $ = s => document.querySelector(s);
 let songs = [], apartments = {}, songById = {};
 let MAX_STICKERS = 5, stickerById = {}, stickerItems = [];
+let MAX_DECOR = 10, decorById = {}, decorItems = [];
 
 // ключи от своих квартир хранятся в браузере
 const keys = (() => { try { return JSON.parse(localStorage.getItem('keys') || '{}'); } catch { return {}; } })();
@@ -21,7 +22,7 @@ async function api(path, opts = {}) {
 }
 // текст ошибки на выбранном языке (сервер присылает код ошибки)
 function errMsg(e) {
-  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : MAX_WORDS });
+  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : e.code === 'too_many_items' ? MAX_DECOR : MAX_WORDS });
   if (e instanceof TypeError) return t('err_network');
   return (e && e.message) || t('err_generic');
 }
@@ -88,13 +89,24 @@ const previewCache = {};
 function stopAll() {
   audio.pause();
   audio.onended = audio.ontimeupdate = audio.onloadedmetadata = audio.onerror = null;
-  document.querySelectorAll('iframe.player').forEach(f => f.remove());
+  document.querySelectorAll('iframe.player, .pv-note').forEach(f => f.remove());
   if (current) { current.btn.textContent = t('play'); current = null; }
 }
 
+const fmtTime = n => String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0');
+function parseTime(v) {   // «01:35», «1:35» или просто секунды -> секунды, иначе null
+  v = String(v).trim();
+  let m = /^(\d{1,2}):([0-5]?\d)$/.exec(v);
+  if (m) return +m[1] * 60 + +m[2];
+  if (/^\d{1,4}$/.test(v)) return +v;
+  return null;
+}
+
 async function playClip(songId, start, end, btn, wrap) {
+  const auto = btn.dataset.auto === '1'; delete btn.dataset.auto;   // автозапуск при входе в комнату
   if (current && current.btn === btn) { stopAll(); return; }
   stopAll();
+  wrap.querySelectorAll('.pv-note').forEach(n => n.remove());
   current = { btn, wrap };
   btn.textContent = t('loading');
   let info = previewCache[songId];
@@ -104,9 +116,11 @@ async function playClip(songId, start, end, btn, wrap) {
 
   if (info.kind === 'audio') {
     audio.src = info.url;
+    const short = start >= 29 || end > 31;   // превью длится только 30 секунд
+    if (short) wrap.querySelectorAll('.pv-note').forEach(n => n.remove());
+    if (short) { const n = document.createElement('p'); n.className = 'hint left pv-note'; n.textContent = t('preview_only'); wrap.appendChild(n); }
     audio.onloadedmetadata = () => {
-      const s = start < (audio.duration || 30) - 1 ? start : 0;
-      audio.currentTime = s;
+      audio.currentTime = start < (audio.duration || 30) - 1 ? start : 0;
       audio.play().catch(() => stopAll());
     };
     audio.ontimeupdate = () => { if (audio.currentTime >= end) stopAll(); };
@@ -124,7 +138,7 @@ async function playClip(songId, start, end, btn, wrap) {
   } else {
     // трек не нашёлся: открываем поиск
     btn.textContent = t('play'); current = null;
-    window.open(info.search, '_blank', 'noopener');
+    if (!auto) window.open(info.search, '_blank', 'noopener');
   }
 }
 
@@ -148,13 +162,222 @@ function songBlock(songId, start, end) {
 
 /* ---------------- окно-карточка ---------------- */
 const overlay = $('#overlay'), body = $('#cardBody'), title = $('#cardTitle');
-function close() { stopAll(); overlay.hidden = true; body.innerHTML = ''; }
+const card = $('.card'), scene = $('#roomScene'), bar = $('#roomBar'), deco = $('#roomDeco');
+function leaveRoom() { card.classList.remove('room', 'collapsed', 'deco'); scene.innerHTML = ''; bar.innerHTML = ''; deco.innerHTML = ''; }
+function close() { stopAll(); leaveRoom(); overlay.hidden = true; body.innerHTML = ''; }
 $('#close').addEventListener('click', close);
 overlay.addEventListener('click', e => { if (e.target === overlay) close(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 
+const ICON_NOTE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
+const ICON_SOFA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/></svg>';
+const ICON_FACE = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/><path d="M8.5 15c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"/></svg>';
+const iconBtn = (svg, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rm-ib'; b.innerHTML = svg; b.title = label; b.setAttribute('aria-label', label); return b; };
+
+function itemEl(it, idx) {
+  const d = decorById[it.s]; if (!d) return null;
+  const img = document.createElement('img');
+  img.className = 'rm-item'; img.alt = ''; img.draggable = false; img.src = 'decor/' + d.file;
+  img.style.left = it.x * 100 + '%'; img.style.top = it.y * 100 + '%'; img.style.width = it.size * 100 + '%';
+  img.style.transform = `translate(-50%,-50%) rotate(${it.rot}deg)`;
+  img.style.zIndex = 1 + Math.round(it.y * 100);
+  if (idx !== undefined) img.dataset.i = idx;
+  return img;
+}
+function drawItems(layer, items) {
+  const chEl = layer.querySelector('.rm-char');
+  layer.innerHTML = '';
+  if (chEl) layer.appendChild(chEl);
+  items.forEach((it, i) => { const e = itemEl(it, i); if (e) layer.appendChild(e); });
+}
+
+function enterRoom(id, a, mine) {
+  card.classList.add('room'); card.classList.remove('collapsed', 'deco');
+  if (mine) card.classList.add('collapsed');   // хозяин сначала видит комнату, меню открывается кнопкой
+  scene.innerHTML = roomSvg();
+  const svg = scene.firstElementChild;
+  applyRoom(svg, a.room);
+  const layer = document.createElement('div'); layer.className = 'rm-items'; layer.id = 'roomItems';
+  scene.appendChild(layer);
+  const chBox = document.createElement('div'); chBox.className = 'rm-char'; layer.appendChild(chBox);
+  renderChar(chBox, a.room && a.room.char);
+  drawItems(layer, (a.room && a.room.items) || []);
+  bar.innerHTML = '';
+  const dock = document.createElement('div'); dock.className = 'rm-dock';
+  const bMenu = iconBtn(ICON_NOTE, t('room_menu'));
+  bMenu.addEventListener('click', () => { card.classList.remove('deco'); card.classList.toggle('collapsed'); });
+  dock.appendChild(bMenu);
+  if (mine) {
+    const bDeco = iconBtn(ICON_SOFA, t('room_deco'));
+    bDeco.addEventListener('click', () => openDeco(id, a, svg));
+    dock.appendChild(bDeco);
+    const bChar = iconBtn(ICON_FACE, t('room_char'));
+    bChar.addEventListener('click', () => openCharEd(id, a));
+    dock.appendChild(bChar);
+  }
+  bar.appendChild(dock);
+  const sb = songBlock(a.songId, a.clipStart, a.clipEnd);
+  if (sb) {
+    sb.classList.add('rm-song'); bar.appendChild(sb);
+    setTimeout(() => { const pb = sb.querySelector('button'); if (pb && !overlay.hidden) { pb.dataset.auto = '1'; pb.click(); } }, 60);   // музыка включается при входе
+  }
+}
+
+function openCharEd(id, a) {
+  card.classList.add('deco'); card.classList.remove('collapsed');
+  const box = $('.rm-char'), had = !!(a.room && a.room.char);
+  const orig = a.room && a.room.char ? Object.assign({}, a.room.char) : null;
+  const cur = Object.assign({}, CH_DEFAULT, orig || {});
+  deco.innerHTML = '';
+  const h = document.createElement('h3'); h.textContent = t('room_char'); deco.appendChild(h);
+  const upd = () => renderChar(box, cur);
+  const rows = [['skin', 'ch_skin', CHAR.heads.length, false], ['hair', 'ch_hair', CHAR.hair.length, false], ['eye', 'ch_eyes', CHAR.eyes.length, false], ['nose', 'ch_nose', CHAR.noses.length, true], ['lip', 'ch_lips', CHAR.lips.length, true]];
+  const labels = [];
+  rows.forEach(([key, label, n, opt]) => {
+    const l = document.createElement('label'); l.textContent = t(label); deco.appendChild(l);
+    const row = document.createElement('div'); row.className = 'cpick';
+    const prev = document.createElement('button'); prev.type = 'button'; prev.className = 'rm-ib sm'; prev.textContent = '‹';
+    const next = document.createElement('button'); next.type = 'button'; next.className = 'rm-ib sm'; next.textContent = '›';
+    const val = document.createElement('span'); val.className = 'cval';
+    const lo = opt ? -1 : 0;
+    const show = () => { val.textContent = cur[key] < 0 ? t('ch_none') : (cur[key] + 1) + ' / ' + n; };
+    const step = d => { let v = cur[key] + d; if (v >= n) v = lo; if (v < lo) v = n - 1; cur[key] = v; show(); upd(); };
+    prev.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
+    row.append(prev, val, next); deco.appendChild(row); show(); labels.push(show);
+  });
+  const err = document.createElement('div'); err.className = 'err'; deco.appendChild(err);
+  const rnd = document.createElement('button'); rnd.type = 'button'; rnd.className = 'btn ghost small'; rnd.textContent = t('ch_random');
+  rnd.addEventListener('click', () => {
+    const r = n => Math.floor(Math.random() * n);
+    Object.assign(cur, { skin: r(CHAR.heads.length), hair: r(CHAR.hair.length), eye: r(CHAR.eyes.length), nose: r(CHAR.noses.length), lip: r(CHAR.lips.length) });
+    labels.forEach(f => f()); upd();
+  });
+  deco.appendChild(rnd);
+  const rowB = document.createElement('div'); rowB.className = 'row';
+  const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = t('stk_done');
+  const no = document.createElement('button'); no.type = 'button'; no.className = 'btn ghost'; no.textContent = t('stk_cancel');
+  ok.addEventListener('click', async () => {
+    try {
+      const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify({ char: cur }) });
+      a.room = r.room; if (apartments[id]) apartments[id].room = r.room;
+      card.classList.remove('deco');
+    } catch (ex) { err.textContent = errMsg(ex); }
+  });
+  no.addEventListener('click', () => { renderChar(box, orig); card.classList.remove('deco'); });
+  rowB.append(ok, no);
+  if (had) {
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn ghost small'; rm.textContent = t('ch_remove');
+    rm.addEventListener('click', async () => {
+      try {
+        const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify({ char: null }) });
+        a.room = r.room; if (apartments[id]) apartments[id].room = r.room; renderChar(box, null); card.classList.remove('deco');
+      } catch (ex) { err.textContent = errMsg(ex); }
+    });
+    deco.appendChild(rm);
+  }
+  deco.appendChild(rowB);
+  upd();
+}
+
+function openDeco(id, a, svg) {
+  card.classList.add('deco'); card.classList.remove('collapsed');
+  const orig = Object.assign({}, ROOM_DEFAULT, a.room), cur = Object.assign({}, orig);
+  deco.innerHTML = '';
+  const h = document.createElement('h3'); h.textContent = t('room_deco'); deco.appendChild(h);
+  const rows = [['bed', 'room_bed', ROOM_COLORS, 'c_'], ['chair', 'room_chair', ROOM_COLORS, 'c_'], ['wall', 'room_wall', WALL_COLORS, 'w_']];
+  rows.forEach(([key, label, palette, pre]) => {
+    const l = document.createElement('label'); l.textContent = t(label); deco.appendChild(l);
+    const row = document.createElement('div'); row.className = 'rsws';
+    Object.keys(palette).forEach(name => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'rsw' + (cur[key] === name ? ' sel' : '');
+      b.style.background = palette[name];
+      const nm = t((key === 'wall' && (name === 'white' || name === 'black') ? 'c_' : pre) + name);
+      b.title = nm; b.setAttribute('aria-label', nm);
+      b.addEventListener('click', () => {
+        cur[key] = name; applyRoom(svg, cur);
+        row.querySelectorAll('.rsw').forEach(x => x.classList.toggle('sel', x === b));
+      });
+      row.appendChild(b);
+    });
+    deco.appendChild(row);
+  });
+  // предметы: ставим, двигаем, меняем размер и поворот
+  const layer = $('#roomItems');
+  const list = ((a.room && a.room.items) || []).map(x => Object.assign({}, x));
+  const origList = list.map(x => Object.assign({}, x));
+  let sel = null;
+  const li = document.createElement('label'); li.textContent = t('room_items'); deco.appendChild(li);
+  const cnt = document.createElement('span'); cnt.className = 'rcnt'; li.appendChild(cnt);
+  const hint = document.createElement('div'); hint.className = 'hint left'; hint.textContent = t('room_add_hint'); deco.appendChild(hint);
+  const pal = document.createElement('div'); pal.className = 'ritems'; deco.appendChild(pal);
+  const ctl = document.createElement('div'); ctl.className = 'rctl'; deco.appendChild(ctl);
+  const draw = () => {
+    drawItems(layer, list);
+    layer.classList.add('edit');
+    layer.querySelectorAll('.rm-item').forEach(img => {
+      const i = +img.dataset.i;
+      if (i === sel) img.classList.add('sel');
+      img.addEventListener('pointerdown', e => {
+        e.preventDefault(); sel = i; img.setPointerCapture(e.pointerId);
+        layer.querySelectorAll('.rm-item').forEach(x => x.classList.toggle('sel', x === img));
+        const r = layer.getBoundingClientRect(), it = list[i];
+        const dx = it.x - (e.clientX - r.left) / r.width, dy = it.y - (e.clientY - r.top) / r.height;
+        const mv = ev => {
+          it.x = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width + dx));
+          it.y = Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height + dy));
+          img.style.left = it.x * 100 + '%'; img.style.top = it.y * 100 + '%'; img.style.zIndex = 1 + Math.round(it.y * 100);
+        };
+        const up = () => { img.removeEventListener('pointermove', mv); img.removeEventListener('pointerup', up); img.removeEventListener('pointercancel', up); renderCtl(); };
+        img.addEventListener('pointermove', mv); img.addEventListener('pointerup', up); img.addEventListener('pointercancel', up);
+      });
+    });
+    cnt.textContent = ` ${list.length} / ${MAX_DECOR}`;
+  };
+  const renderCtl = () => {
+    ctl.innerHTML = '';
+    if (sel === null || !list[sel]) return;
+    const it = list[sel];
+    const mk = (label, min, max, step, val, fn) => {
+      const l = document.createElement('label'); l.textContent = label;
+      const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = val;
+      r.addEventListener('input', () => { fn(+r.value); const img = layer.querySelector(`.rm-item[data-i="${sel}"]`); if (img) { img.style.width = it.size * 100 + '%'; img.style.transform = `translate(-50%,-50%) rotate(${it.rot}deg)`; } });
+      ctl.append(l, r);
+    };
+    mk(t('stk_size'), .05, .8, .01, it.size, v => it.size = v);
+    mk(t('stk_rotate'), -180, 180, 1, it.rot, v => it.rot = v);
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn ghost small'; rm.textContent = t('stk_remove');
+    rm.addEventListener('click', () => { list.splice(sel, 1); sel = null; draw(); renderCtl(); });
+    ctl.appendChild(rm);
+  };
+  decorItems.forEach(d => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'ritem';
+    const im = document.createElement('img'); im.src = 'decor/' + d.file; im.alt = ''; b.appendChild(im);
+    b.addEventListener('click', () => {
+      if (list.length >= MAX_DECOR) { err.textContent = t('err_too_many_items', { max: MAX_DECOR }); return; }
+      err.textContent = '';
+      list.push({ s: d.id, x: .5, y: .72, size: .2, rot: 0 }); sel = list.length - 1; draw(); renderCtl();
+    });
+    pal.appendChild(b);
+  });
+  const err = document.createElement('div'); err.className = 'err'; deco.appendChild(err);
+  draw();
+  const rowB = document.createElement('div'); rowB.className = 'row';
+  const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = t('stk_done');
+  const no = document.createElement('button'); no.type = 'button'; no.className = 'btn ghost'; no.textContent = t('stk_cancel');
+  ok.addEventListener('click', async () => {
+    try {
+      const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify(Object.assign({}, cur, { items: list })) });
+      a.room = r.room; if (apartments[id]) apartments[id].room = r.room;
+      layer.classList.remove('edit'); drawItems(layer, r.room.items || []);
+      card.classList.remove('deco');
+    } catch (ex) { err.textContent = errMsg(ex); }
+  });
+  no.addEventListener('click', () => { applyRoom(svg, orig); layer.classList.remove('edit'); drawItems(layer, origList); card.classList.remove('deco'); });
+  rowB.append(ok, no); deco.appendChild(rowB);
+}
+
 function openApartment(id) {
-  stopAll();
+  stopAll(); leaveRoom();
   const a = apartments[id];
   const mine = !!keys[id];
   title.textContent = t('apt', { n: aptNumber(id) });
@@ -181,12 +404,12 @@ function openApartment(id) {
     const sign = document.createElement('p'); sign.className = 'sign';
     sign.textContent = `— ${dn(a.name)}, ${fmtDate(a.at)}`;
     body.append(letter, sign);
-    const sb = songBlock(a.songId, a.clipStart, a.clipEnd); if (sb) body.appendChild(sb);
+    enterRoom(id, a, false);
     addComments(id, false);
     return;
   }
   form(id, a);
-  if (a) addComments(id, true);
+  if (a) { enterRoom(id, a, true); addComments(id, true); }
 }
 
 function form(id, a) {
@@ -213,10 +436,9 @@ function form(id, a) {
     <select id="fSong"><option value="">${t('silence')}</option>${opts}</select>
     <div class="clip" id="clipRow">
       <span>${t('clip_from')}</span>
-      <input id="fStart" type="number" min="0" max="600" value="0">
+      <input id="fStart" type="text" inputmode="numeric" placeholder="00:00" maxlength="5" autocomplete="off" value="00:00">
       <span>${t('clip_to')}</span>
-      <input id="fEnd" type="number" min="1" max="600" value="30">
-      <span>${t('clip_sec')}</span>
+      <input id="fEnd" type="text" inputmode="numeric" placeholder="00:30" maxlength="5" autocomplete="off" value="00:30">
       <span id="tryWrap"></span>
     </div>
     <div class="hint left">${t('clip_hint')}</div>
@@ -231,7 +453,7 @@ function form(id, a) {
   const sel = f.querySelector('#fSong'), st = f.querySelector('#fStart'), en = f.querySelector('#fEnd');
   if (a) {
     f.querySelector('#fName').value = (a.name === 'Жилец' ? '' : a.name); msg.value = a.message; cnt.textContent = a.message.length;
-    st.value = a.clipStart; en.value = a.clipEnd;
+    st.value = fmtTime(a.clipStart); en.value = fmtTime(a.clipEnd);
   }
   msg.addEventListener('input', () => cnt.textContent = msg.value.length);
 
@@ -249,14 +471,21 @@ function form(id, a) {
     sw.appendChild(b);
   });
 
+  function readClip() {
+    const s0 = parseTime(st.value), e0 = parseTime(en.value);
+    if (s0 === null || e0 === null || e0 <= s0 || e0 > 600) return null;
+    return { start: s0, end: e0 };
+  }
   // кнопка проверки отрывка
   const tryWrap = f.querySelector('#tryWrap');
   const tryBtn = document.createElement('button');
   tryBtn.type = 'button'; tryBtn.className = 'btn small ghost'; tryBtn.textContent = t('play');
   tryBtn.addEventListener('click', () => {
     if (!sel.value) { f.querySelector('#err').textContent = t('pick_song_first'); return; }
+    const c = readClip();
+    if (!c) { f.querySelector('#err').textContent = t('clip_bad'); return; }
     f.querySelector('#err').textContent = '';
-    playClip(sel.value, +st.value || 0, +en.value || 30, tryBtn, tryWrap);
+    playClip(sel.value, c.start, c.end, tryBtn, tryWrap);
   });
   tryWrap.appendChild(tryBtn);
   sel.addEventListener('change', stopAll);
@@ -264,18 +493,20 @@ function form(id, a) {
   f.addEventListener('submit', async e => {
     e.preventDefault();
     const err = f.querySelector('#err'); err.textContent = '';
+    const clip = readClip();
+    if (!clip) { err.textContent = t('clip_bad'); return; }
     try {
       const r = await api(`/api/apartments/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '', ...keyHeaders() },
         body: JSON.stringify({
           name: f.querySelector('#fName').value, message: msg.value, songId: sel.value,
-          color, clipStart: +st.value, clipEnd: +en.value
+          color, clipStart: clip.start, clipEnd: clip.end
         })
       });
       if (r.token) { keys[id] = r.token; saveKeys(); }
       apartments[id] = r.apartment;
-      paint(); close();
+      paint(); openApartment(id);   // после заселения открывается комната
     } catch (ex) { err.textContent = errMsg(ex); if (ex.code === 'taken') refresh(); }
   });
 
@@ -504,6 +735,12 @@ async function init() {
     const st = await api('/api/stickers');
     MAX_STICKERS = st.max; stickerItems = st.items;
     st.items.forEach(i => { stickerById[i.id] = i; });
+  } catch {}
+  await loadChar();
+  try {
+    const dc = await api('/api/decor');
+    MAX_DECOR = dc.max; decorItems = dc.items;
+    dc.items.forEach(i => { decorById[i.id] = i; });
   } catch {}
   songs = await api('/api/songs');
   songs.forEach(g => g.songs.forEach(s => { s.artist = g.artist; songById[s.id] = s; }));
