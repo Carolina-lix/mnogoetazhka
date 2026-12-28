@@ -344,3 +344,13 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .rcnt { color: #8d7d5c; margin-left: 6px; }
 .rctl { margin-top: 6px; } .rctl input[type=range] { padding: 0; }
 .rctl .btn { margin-top: 8px; }
+
+/* персонаж */
+.rm-char { position: absolute; left: 50%; bottom: 3%; height: 62%; transform: translateX(-50%); z-index: 90; pointer-events: none; filter: brightness(.82) saturate(.92) drop-shadow(0 8px 6px rgba(0, 0, 0, .45)); }
+.rm-char img { position: absolute; height: auto; user-select: none; -webkit-user-drag: none; }
+.rm-char:empty { display: none; }
+.rm-ib.sm { width: 34px; height: 34px; font-size: 22px; line-height: 1; }
+.cpick { display: flex; align-items: center; gap: 10px; margin: 4px 0 10px; }
+.cval { min-width: 90px; text-align: center; color: #e6d9b8; }
+.rm-char { transition: left .25s; }
+@media (min-width: 761px) { .card.deco .rm-char { left: 26%; } }

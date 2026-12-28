@@ -171,6 +171,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 
 const ICON_NOTE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
 const ICON_SOFA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/></svg>';
+const ICON_FACE = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/><path d="M8.5 15c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"/></svg>';
 const iconBtn = (svg, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rm-ib'; b.innerHTML = svg; b.title = label; b.setAttribute('aria-label', label); return b; };
 
 function itemEl(it, idx) {
@@ -184,7 +185,9 @@ function itemEl(it, idx) {
   return img;
 }
 function drawItems(layer, items) {
+  const chEl = layer.querySelector('.rm-char');
   layer.innerHTML = '';
+  if (chEl) layer.appendChild(chEl);
   items.forEach((it, i) => { const e = itemEl(it, i); if (e) layer.appendChild(e); });
 }
 
@@ -196,6 +199,8 @@ function enterRoom(id, a, mine) {
   applyRoom(svg, a.room);
   const layer = document.createElement('div'); layer.className = 'rm-items'; layer.id = 'roomItems';
   scene.appendChild(layer);
+  const chBox = document.createElement('div'); chBox.className = 'rm-char'; layer.appendChild(chBox);
+  renderChar(chBox, a.room && a.room.char);
   drawItems(layer, (a.room && a.room.items) || []);
   bar.innerHTML = '';
   const dock = document.createElement('div'); dock.className = 'rm-dock';
@@ -206,6 +211,9 @@ function enterRoom(id, a, mine) {
     const bDeco = iconBtn(ICON_SOFA, t('room_deco'));
     bDeco.addEventListener('click', () => openDeco(id, a, svg));
     dock.appendChild(bDeco);
+    const bChar = iconBtn(ICON_FACE, t('room_char'));
+    bChar.addEventListener('click', () => openCharEd(id, a));
+    dock.appendChild(bChar);
   }
   bar.appendChild(dock);
   const sb = songBlock(a.songId, a.clipStart, a.clipEnd);
@@ -213,6 +221,62 @@ function enterRoom(id, a, mine) {
     sb.classList.add('rm-song'); bar.appendChild(sb);
     setTimeout(() => { const pb = sb.querySelector('button'); if (pb && !overlay.hidden) { pb.dataset.auto = '1'; pb.click(); } }, 60);   // музыка включается при входе
   }
+}
+
+function openCharEd(id, a) {
+  card.classList.add('deco'); card.classList.remove('collapsed');
+  const box = $('.rm-char'), had = !!(a.room && a.room.char);
+  const orig = a.room && a.room.char ? Object.assign({}, a.room.char) : null;
+  const cur = Object.assign({}, CH_DEFAULT, orig || {});
+  deco.innerHTML = '';
+  const h = document.createElement('h3'); h.textContent = t('room_char'); deco.appendChild(h);
+  const upd = () => renderChar(box, cur);
+  const rows = [['skin', 'ch_skin', CHAR.heads.length, false], ['hair', 'ch_hair', CHAR.hair.length, false], ['eye', 'ch_eyes', CHAR.eyes.length, false], ['nose', 'ch_nose', CHAR.noses.length, true], ['lip', 'ch_lips', CHAR.lips.length, true]];
+  const labels = [];
+  rows.forEach(([key, label, n, opt]) => {
+    const l = document.createElement('label'); l.textContent = t(label); deco.appendChild(l);
+    const row = document.createElement('div'); row.className = 'cpick';
+    const prev = document.createElement('button'); prev.type = 'button'; prev.className = 'rm-ib sm'; prev.textContent = '‹';
+    const next = document.createElement('button'); next.type = 'button'; next.className = 'rm-ib sm'; next.textContent = '›';
+    const val = document.createElement('span'); val.className = 'cval';
+    const lo = opt ? -1 : 0;
+    const show = () => { val.textContent = cur[key] < 0 ? t('ch_none') : (cur[key] + 1) + ' / ' + n; };
+    const step = d => { let v = cur[key] + d; if (v >= n) v = lo; if (v < lo) v = n - 1; cur[key] = v; show(); upd(); };
+    prev.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
+    row.append(prev, val, next); deco.appendChild(row); show(); labels.push(show);
+  });
+  const err = document.createElement('div'); err.className = 'err'; deco.appendChild(err);
+  const rnd = document.createElement('button'); rnd.type = 'button'; rnd.className = 'btn ghost small'; rnd.textContent = t('ch_random');
+  rnd.addEventListener('click', () => {
+    const r = n => Math.floor(Math.random() * n);
+    Object.assign(cur, { skin: r(CHAR.heads.length), hair: r(CHAR.hair.length), eye: r(CHAR.eyes.length), nose: r(CHAR.noses.length), lip: r(CHAR.lips.length) });
+    labels.forEach(f => f()); upd();
+  });
+  deco.appendChild(rnd);
+  const rowB = document.createElement('div'); rowB.className = 'row';
+  const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = t('stk_done');
+  const no = document.createElement('button'); no.type = 'button'; no.className = 'btn ghost'; no.textContent = t('stk_cancel');
+  ok.addEventListener('click', async () => {
+    try {
+      const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify({ char: cur }) });
+      a.room = r.room; if (apartments[id]) apartments[id].room = r.room;
+      card.classList.remove('deco');
+    } catch (ex) { err.textContent = errMsg(ex); }
+  });
+  no.addEventListener('click', () => { renderChar(box, orig); card.classList.remove('deco'); });
+  rowB.append(ok, no);
+  if (had) {
+    const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn ghost small'; rm.textContent = t('ch_remove');
+    rm.addEventListener('click', async () => {
+      try {
+        const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify({ char: null }) });
+        a.room = r.room; if (apartments[id]) apartments[id].room = r.room; renderChar(box, null); card.classList.remove('deco');
+      } catch (ex) { err.textContent = errMsg(ex); }
+    });
+    deco.appendChild(rm);
+  }
+  deco.appendChild(rowB);
+  upd();
 }
 
 function openDeco(id, a, svg) {
@@ -672,6 +736,7 @@ async function init() {
     MAX_STICKERS = st.max; stickerItems = st.items;
     st.items.forEach(i => { stickerById[i.id] = i; });
   } catch {}
+  await loadChar();
   try {
     const dc = await api('/api/decor');
     MAX_DECOR = dc.max; decorItems = dc.items;
