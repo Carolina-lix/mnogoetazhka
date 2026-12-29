@@ -29,7 +29,7 @@ function renderChar(box, ch) {
   add(e.l, cx - .23 * L.hw - ew / 2, ey, ew, eh, 3);
   add(e.r, cx + .23 * L.hw - ew / 2, ey, ew, eh, 3);
   if (c.nose >= 0 && CHAR.noses[c.nose]) { const n = CHAR.noses[c.nose], s = .55; add(n.f, cx - n.w * s / 2, L.hy + .78 * L.hh - n.h * s / 2, n.w * s, n.h * s, 3); }
-  if (c.lip >= 0 && CHAR.lips[c.lip]) { const l = CHAR.lips[c.lip], s = .55; add(l.f, cx - l.w * s / 2, L.hy + .855 * L.hh - l.h * s / 2, l.w * s, l.h * s, 3); }
+  if (c.lip >= 0 && CHAR.lips[c.lip]) { const l = CHAR.lips[c.lip], s = .8; add(l.f, cx - l.w * s / 2, L.hy + .885 * L.hh - l.h * s / 2, l.w * s, l.h * s, 3); }
   const h = CHAR.hair[c.hair % CHAR.hair.length];
   if (h) {
     const hs = 1.15;
