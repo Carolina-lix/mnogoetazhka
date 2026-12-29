@@ -51,7 +51,7 @@ function renderChar(box, ch) {
   if (CLOTH && Array.isArray(ch.cl)) ch.cl.forEach((v, n) => {
     const m = CLOTH.items[v.i]; if (!m) return;
     const d = document.createElement('div'); d.className = 'cl' + (n === CL_SEL ? ' sel' : ''); d.dataset.ci = n;
-    d.style.cssText = `left:${v.x * 100}%;top:${v.y * 100}%;width:${v.s * 100}%;aspect-ratio:${m.w}/${m.h};z-index:${(m.o ? 60 : 10) + n};transform:translate(-50%,-50%) rotate(${v.r || 0}deg) scaleX(${v.f ? -1 : 1})`;
+    d.style.cssText = `left:${v.x * 100}%;top:${v.y * 100}%;width:${v.s * 100}%;aspect-ratio:${m.w}/${m.h};z-index:${(m.o || CLOTH.cats[m.c].id === 'acc' ? 60 : 10) + n};transform:translate(-50%,-50%) rotate(${v.r || 0}deg) scaleX(${v.f ? -1 : 1})`;
     clothBg(d, m); box.appendChild(d);
   });
   add(hd.f, L.hx, L.hy, hd.w, hd.h, 40);
