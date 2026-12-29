@@ -216,6 +216,10 @@ function enterRoom(id, a, mine) {
     dock.appendChild(bChar);
   }
   bar.appendChild(dock);
+  const hideRow = document.createElement('div'); hideRow.className = 'rm-hide';
+  const hideBtn = document.createElement('button'); hideBtn.type = 'button'; hideBtn.textContent = '✕ ' + t('room_hide');
+  hideBtn.addEventListener('click', () => card.classList.add('collapsed'));
+  hideRow.appendChild(hideBtn); body.prepend(hideRow);
   const sb = songBlock(a.songId, a.clipStart, a.clipEnd);
   if (sb) {
     sb.classList.add('rm-song'); bar.appendChild(sb);

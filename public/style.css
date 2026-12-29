@@ -371,3 +371,6 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .cth div { background-repeat: no-repeat; }
 .cbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .cbtns .btn { margin-top: 0; }
+.rm-hide { display: flex; justify-content: flex-end; margin: -6px -6px 6px 0; }
+.rm-hide button { background: none; border: 1px solid #5a4a2c; color: #cdbb8f; border-radius: 14px; padding: 3px 11px; font: inherit; font-size: 14px; cursor: pointer; }
+.rm-hide button:hover { color: #fff; border-color: var(--accent); }
