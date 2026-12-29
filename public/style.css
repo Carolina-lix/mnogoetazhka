@@ -354,3 +354,20 @@ input:focus, textarea:focus, select:focus { outline: 2px solid var(--accent); ou
 .cval { min-width: 90px; text-align: center; color: #e6d9b8; }
 .rm-char { transition: left .25s; }
 @media (min-width: 761px) { .card.deco .rm-char { left: 26%; } }
+
+/* одежда на персонаже */
+.rm-char .cl { position: absolute; background-repeat: no-repeat; user-select: none; touch-action: none; }
+.rm-char.edit { pointer-events: none; }
+.rm-char.edit .cl { pointer-events: auto; cursor: grab; }
+.rm-char .cl.sel { outline: 2px dashed var(--accent); outline-offset: 2px; }
+.ctabs, .ccats { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+.ctabs button, .ccats button { background: rgba(255, 255, 255, .05); color: #e6d9b8; border: 1px solid #5a4a2c; border-radius: 16px; padding: 6px 12px; font: inherit; font-size: 15px; cursor: pointer; }
+.ctabs button.on, .ccats button.on { background: var(--accent); color: #241a05; border-color: var(--accent); }
+.ccats { margin: 8px 0; } .ccats button { padding: 4px 10px; font-size: 14px; }
+.ccnt { color: #8d7d5c; }
+.cgrid { display: flex; flex-wrap: wrap; gap: 6px; max-height: 190px; overflow-y: auto; padding: 6px; background: rgba(0, 0, 0, .25); border-radius: 6px; }
+.cth { width: 60px; height: 60px; display: grid; place-items: center; background: #3a3f55; border: 1px solid #5a4a2c; border-radius: 6px; padding: 0; cursor: pointer; }
+.cth:hover { border-color: var(--accent); }
+.cth div { background-repeat: no-repeat; }
+.cbtns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.cbtns .btn { margin-top: 0; }

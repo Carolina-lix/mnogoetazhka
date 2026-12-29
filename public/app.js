@@ -22,7 +22,7 @@ async function api(path, opts = {}) {
 }
 // текст ошибки на выбранном языке (сервер присылает код ошибки)
 function errMsg(e) {
-  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : e.code === 'too_many_items' ? MAX_DECOR : MAX_WORDS });
+  if (e && e.code) return t('err_' + e.code, { max: e.code === 'too_many_stickers' ? MAX_STICKERS : e.code === 'too_many_items' ? MAX_DECOR : e.code === 'too_many_clothes' ? CL_MAX : MAX_WORDS });
   if (e instanceof TypeError) return t('err_network');
   return (e && e.message) || t('err_generic');
 }
@@ -226,15 +226,30 @@ function enterRoom(id, a, mine) {
 function openCharEd(id, a) {
   card.classList.add('deco'); card.classList.remove('collapsed');
   const box = $('.rm-char'), had = !!(a.room && a.room.char);
-  const orig = a.room && a.room.char ? Object.assign({}, a.room.char) : null;
-  const cur = Object.assign({}, CH_DEFAULT, orig || {});
+  const orig = a.room && a.room.char ? JSON.parse(JSON.stringify(a.room.char)) : null;
+  const cur = Object.assign({}, CH_DEFAULT, orig || {}); cur.cl = (orig && orig.cl ? orig.cl : []).map(v => Object.assign({}, v));
+  const ac = new AbortController();
+  CL_SEL = -1; box.classList.add('edit');
   deco.innerHTML = '';
   const h = document.createElement('h3'); h.textContent = t('room_char'); deco.appendChild(h);
   const upd = () => renderChar(box, cur);
+  const finish = () => { ac.abort(); CL_SEL = -1; box.classList.remove('edit'); card.classList.remove('deco'); card.classList.add('collapsed'); };
+
+  // вкладки: внешность / одежда
+  const tabs = document.createElement('div'); tabs.className = 'ctabs'; deco.appendChild(tabs);
+  const look = document.createElement('div'), clo = document.createElement('div'); deco.append(look, clo);
+  const tabBtns = [['ch_tab_look', look], ['ch_tab_clothes', clo]].map(([k, el]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.textContent = t(k); tabs.appendChild(b);
+    b.addEventListener('click', () => { tabBtns.forEach(([bb, ee]) => { bb.classList.toggle('on', bb === b); ee.hidden = ee !== el; }); if (el === look) { CL_SEL = -1; upd(); } });
+    return [b, el];
+  });
+  tabBtns[0][0].classList.add('on'); clo.hidden = true;
+
+  // ---- внешность ----
   const rows = [['skin', 'ch_skin', CHAR.heads.length, false], ['hair', 'ch_hair', CHAR.hair.length, false], ['eye', 'ch_eyes', CHAR.eyes.length, false], ['nose', 'ch_nose', CHAR.noses.length, true], ['lip', 'ch_lips', CHAR.lips.length, true]];
   const labels = [];
   rows.forEach(([key, label, n, opt]) => {
-    const l = document.createElement('label'); l.textContent = t(label); deco.appendChild(l);
+    const l = document.createElement('label'); l.textContent = t(label); look.appendChild(l);
     const row = document.createElement('div'); row.className = 'cpick';
     const prev = document.createElement('button'); prev.type = 'button'; prev.className = 'rm-ib sm'; prev.textContent = '‹';
     const next = document.createElement('button'); next.type = 'button'; next.className = 'rm-ib sm'; next.textContent = '›';
@@ -243,16 +258,100 @@ function openCharEd(id, a) {
     const show = () => { val.textContent = cur[key] < 0 ? t('ch_none') : (cur[key] + 1) + ' / ' + n; };
     const step = d => { let v = cur[key] + d; if (v >= n) v = lo; if (v < lo) v = n - 1; cur[key] = v; show(); upd(); };
     prev.addEventListener('click', () => step(-1)); next.addEventListener('click', () => step(1));
-    row.append(prev, val, next); deco.appendChild(row); show(); labels.push(show);
+    row.append(prev, val, next); look.appendChild(row); show(); labels.push(show);
   });
-  const err = document.createElement('div'); err.className = 'err'; deco.appendChild(err);
   const rnd = document.createElement('button'); rnd.type = 'button'; rnd.className = 'btn ghost small'; rnd.textContent = t('ch_random');
   rnd.addEventListener('click', () => {
     const r = n => Math.floor(Math.random() * n);
     Object.assign(cur, { skin: r(CHAR.heads.length), hair: r(CHAR.hair.length), eye: r(CHAR.eyes.length), nose: r(CHAR.noses.length), lip: r(CHAR.lips.length) });
     labels.forEach(f => f()); upd();
   });
-  deco.appendChild(rnd);
+  look.appendChild(rnd);
+
+  // ---- одежда ----
+  const err = document.createElement('div'); err.className = 'err';
+  if (CLOTH) {
+    const cnt = document.createElement('div'); cnt.className = 'ccnt'; clo.appendChild(cnt);
+    const hint = document.createElement('div'); hint.className = 'hint left'; hint.textContent = t('cl_hint'); clo.appendChild(hint);
+    const ctabs = document.createElement('div'); ctabs.className = 'ccats'; clo.appendChild(ctabs);
+    const grid = document.createElement('div'); grid.className = 'cgrid'; clo.appendChild(grid);
+    const ctl = document.createElement('div'); ctl.className = 'rctl'; clo.appendChild(ctl);
+    let catIdx = 0;
+    const count = () => { cnt.textContent = `${t('cl_worn')}: ${cur.cl.length} / ${CL_MAX}`; };
+    const redraw = () => { upd(); renderCtl(); count(); };
+    const showGrid = () => {
+      grid.innerHTML = ''; grid.scrollTop = 0;
+      CLOTH.items.forEach((m, id) => {
+        if (m.c !== catIdx) return;
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'cth';
+        const k = Math.min(52 / m.w, 52 / m.h), c = CLOTH.cats[m.c];
+        const d = document.createElement('div');
+        d.style.cssText = `width:${m.w * k}px;height:${m.h * k}px;background-image:url(char/${c.f});background-size:${c.w * k}px ${c.h * k}px;background-position:${-m.x * k}px ${-m.y * k}px`;
+        b.appendChild(d);
+        b.addEventListener('click', () => {
+          if (cur.cl.length >= CL_MAX) { err.textContent = t('err_too_many_clothes', { max: CL_MAX }); return; }
+          err.textContent = ''; cur.cl.push(clothDefault(id, cur)); CL_SEL = cur.cl.length - 1; redraw();
+        });
+        grid.appendChild(b);
+      });
+    };
+    CLOTH.cats.forEach((c, i) => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = t('cl_' + c.id); if (i === 0) b.classList.add('on');
+      b.addEventListener('click', () => { catIdx = i; ctabs.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); showGrid(); });
+      ctabs.appendChild(b);
+    });
+    function renderCtl() {
+      ctl.innerHTML = '';
+      const it = cur.cl[CL_SEL];
+      if (!it) { const p = document.createElement('div'); p.className = 'hint left'; p.textContent = cur.cl.length ? t('cl_pick') : ''; ctl.appendChild(p); return; }
+      const el = () => box.querySelector(`.cl[data-ci="${CL_SEL}"]`);
+      const mk = (label, min, max, step, val, fn) => {
+        const l = document.createElement('label'); l.textContent = label;
+        const r = document.createElement('input'); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = val;
+        r.addEventListener('input', () => { fn(+r.value); const e = el(); if (e) { e.style.width = it.s * 100 + '%'; e.style.transform = `translate(-50%,-50%) rotate(${it.r}deg) scaleX(${it.f ? -1 : 1})`; } });
+        ctl.append(l, r);
+      };
+      mk(t('stk_size'), .03, 1, .005, it.s, v => it.s = v);
+      mk(t('stk_rotate'), -180, 180, 1, it.r, v => it.r = v);
+      const row = document.createElement('div'); row.className = 'cbtns'; ctl.appendChild(row);
+      const btn = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost small'; b.textContent = label; b.addEventListener('click', fn); row.appendChild(b); };
+      btn('↑ ' + t('cl_up'), () => { if (CL_SEL < cur.cl.length - 1) { [cur.cl[CL_SEL], cur.cl[CL_SEL + 1]] = [cur.cl[CL_SEL + 1], cur.cl[CL_SEL]]; CL_SEL++; redraw(); } });
+      btn('↓ ' + t('cl_down'), () => { if (CL_SEL > 0) { [cur.cl[CL_SEL], cur.cl[CL_SEL - 1]] = [cur.cl[CL_SEL - 1], cur.cl[CL_SEL]]; CL_SEL--; redraw(); } });
+      btn('⇋ ' + t('cl_mirror'), () => { it.f = it.f ? 0 : 1; redraw(); });
+      btn('⧉ ' + t('cl_copy'), () => {
+        if (cur.cl.length >= CL_MAX) { err.textContent = t('err_too_many_clothes', { max: CL_MAX }); return; }
+        err.textContent = '';
+        const mir = Math.abs(it.x - .5) > .04;
+        cur.cl.push(Object.assign({}, it, mir ? { x: +(1 - it.x).toFixed(4), f: it.f ? 0 : 1, r: -it.r } : { x: Math.min(1.5, it.x + .06), y: Math.min(1.5, it.y + .04) }));
+        CL_SEL = cur.cl.length - 1; redraw();
+      });
+      btn('✕ ' + t('cl_del'), () => { cur.cl.splice(CL_SEL, 1); CL_SEL = -1; redraw(); });
+    }
+    // перетаскивание вещей прямо по персонажу
+    box.addEventListener('pointerdown', e => {
+      const d = e.target.closest && e.target.closest('.cl'); if (!d) return;
+      e.preventDefault();
+      const i = +d.dataset.ci, it = cur.cl[i]; if (!it) return;
+      if (tabBtns[1][1].hidden) tabBtns[1][0].click();
+      const changed = CL_SEL !== i; CL_SEL = i;
+      box.querySelectorAll('.cl').forEach(x => x.classList.toggle('sel', x === d));
+      const r = box.getBoundingClientRect(), dx = it.x - (e.clientX - r.left) / r.width, dy = it.y - (e.clientY - r.top) / r.height;
+      d.setPointerCapture(e.pointerId);
+      const mv = ev => {
+        it.x = Math.min(1.5, Math.max(-.5, (ev.clientX - r.left) / r.width + dx));
+        it.y = Math.min(1.5, Math.max(-.5, (ev.clientY - r.top) / r.height + dy));
+        d.style.left = it.x * 100 + '%'; d.style.top = it.y * 100 + '%';
+      };
+      const up = () => { d.removeEventListener('pointermove', mv); d.removeEventListener('pointerup', up); d.removeEventListener('pointercancel', up); renderCtl(); };
+      d.addEventListener('pointermove', mv); d.addEventListener('pointerup', up); d.addEventListener('pointercancel', up);
+      if (changed) renderCtl();
+    }, { signal: ac.signal });
+    showGrid(); count(); renderCtl();
+  } else {
+    const p = document.createElement('div'); p.className = 'hint left'; p.textContent = '—'; clo.appendChild(p);
+  }
+  deco.appendChild(err);
+
   const rowB = document.createElement('div'); rowB.className = 'row';
   const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'btn'; ok.textContent = t('stk_done');
   const no = document.createElement('button'); no.type = 'button'; no.className = 'btn ghost'; no.textContent = t('stk_cancel');
@@ -260,17 +359,17 @@ function openCharEd(id, a) {
     try {
       const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify({ char: cur }) });
       a.room = r.room; if (apartments[id]) apartments[id].room = r.room;
-      card.classList.remove('deco');
+      finish(); renderChar(box, r.room.char);
     } catch (ex) { err.textContent = errMsg(ex); }
   });
-  no.addEventListener('click', () => { renderChar(box, orig); card.classList.remove('deco'); });
+  no.addEventListener('click', () => { finish(); renderChar(box, orig); });
   rowB.append(ok, no);
   if (had) {
     const rm = document.createElement('button'); rm.type = 'button'; rm.className = 'btn ghost small'; rm.textContent = t('ch_remove');
     rm.addEventListener('click', async () => {
       try {
         const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify({ char: null }) });
-        a.room = r.room; if (apartments[id]) apartments[id].room = r.room; renderChar(box, null); card.classList.remove('deco');
+        a.room = r.room; if (apartments[id]) apartments[id].room = r.room; finish(); renderChar(box, null);
       } catch (ex) { err.textContent = errMsg(ex); }
     });
     deco.appendChild(rm);
@@ -369,10 +468,10 @@ function openDeco(id, a, svg) {
       const r = await api(`/api/apartments/${id}/room`, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'x-token': keys[id] || '' }, body: JSON.stringify(Object.assign({}, cur, { items: list })) });
       a.room = r.room; if (apartments[id]) apartments[id].room = r.room;
       layer.classList.remove('edit'); drawItems(layer, r.room.items || []);
-      card.classList.remove('deco');
+      card.classList.remove('deco'); card.classList.add('collapsed');
     } catch (ex) { err.textContent = errMsg(ex); }
   });
-  no.addEventListener('click', () => { applyRoom(svg, orig); layer.classList.remove('edit'); drawItems(layer, origList); card.classList.remove('deco'); });
+  no.addEventListener('click', () => { applyRoom(svg, orig); layer.classList.remove('edit'); drawItems(layer, origList); card.classList.remove('deco'); card.classList.add('collapsed'); });
   rowB.append(ok, no); deco.appendChild(rowB);
 }
 
