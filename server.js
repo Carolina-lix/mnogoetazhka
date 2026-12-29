@@ -43,6 +43,8 @@ let decorSet = { max: 10, items: [] };
 try { decorSet = JSON.parse(fs.readFileSync(path.join(__dirname, 'decor.json'), 'utf8')); } catch {}
 let CHAR_N = { skin: 5, hair: 51, eye: 15, nose: 6, lip: 12 };
 try { const cj = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'char', 'char.json'), 'utf8')); CHAR_N = { skin: cj.heads.length, hair: cj.hair.length, eye: cj.eyes.length, nose: cj.noses.length, lip: cj.lips.length }; } catch {}
+let CLOTH_N = 0; const CLOTH_MAX = 15;
+try { CLOTH_N = JSON.parse(fs.readFileSync(path.join(__dirname, 'public', 'char', 'cloth.json'), 'utf8')).items.length; } catch {}
 const decorIds = new Set((decorSet.items || []).map(i => i.id));
 const MAX_DECOR = decorSet.max || 10;
 
@@ -264,7 +266,17 @@ async function api(req, res, url) {
     else if (body.char && typeof body.char === 'object') {
       const ri = (v, lo, hi) => { v = Math.round(Number(v)); return Number.isFinite(v) && v >= lo && v < hi ? v : null; };
       const c = { skin: ri(body.char.skin, 0, CHAR_N.skin), hair: ri(body.char.hair, 0, CHAR_N.hair), eye: ri(body.char.eye, 0, CHAR_N.eye), nose: ri(body.char.nose, -1, CHAR_N.nose), lip: ri(body.char.lip, -1, CHAR_N.lip) };
-      if (Object.values(c).every(v => v !== null)) room.char = c;
+      if (Object.values(c).every(v => v !== null)) {
+        const prev = room.char && room.char.cl;
+        if (Array.isArray(body.char.cl)) {
+          const nm = (v, lo, hi, def) => { v = Number(v); return Number.isFinite(v) ? Math.round(Math.min(hi, Math.max(lo, v)) * 10000) / 10000 : def; };
+          if (body.char.cl.length > CLOTH_MAX) return send(res, 400, { error: 'Слишком много вещей.', code: 'too_many_clothes' });
+          const cl = body.char.cl.filter(v => v && Number.isInteger(v.i) && v.i >= 0 && v.i < CLOTH_N)
+            .map(v => ({ i: v.i, x: nm(v.x, -.6, 1.6, .5), y: nm(v.y, -.6, 1.6, .5), s: nm(v.s, .03, 1.2, .2), r: Math.round(nm(v.r, -180, 180, 0)), f: v.f ? 1 : 0 }));
+          if (cl.length) c.cl = cl;
+        } else if (prev) c.cl = prev;
+        room.char = c;
+      }
     }
     if (Array.isArray(body.items)) {
       if (body.items.length > MAX_DECOR) return send(res, 400, { error: 'Слишком много предметов.', code: 'too_many_items' });
