@@ -31,5 +31,9 @@ function renderChar(box, ch) {
   if (c.nose >= 0 && CHAR.noses[c.nose]) { const n = CHAR.noses[c.nose], s = .55; add(n.f, cx - n.w * s / 2, L.hy + .78 * L.hh - n.h * s / 2, n.w * s, n.h * s, 3); }
   if (c.lip >= 0 && CHAR.lips[c.lip]) { const l = CHAR.lips[c.lip], s = .55; add(l.f, cx - l.w * s / 2, L.hy + .855 * L.hh - l.h * s / 2, l.w * s, l.h * s, 3); }
   const h = CHAR.hair[c.hair % CHAR.hair.length];
-  if (h) add(h.f, cx - h.cx, L.hy - .04 * L.hh, h.w, h.h, 4);
+  if (h) {
+    const hs = 1.15;
+    add(h.f, cx - h.cx * hs, L.hy - .11 * L.hh, h.w * hs, h.h * hs, 4);
+    if (h.h > 400) box.lastChild.style.cssText += ';-webkit-mask-image:linear-gradient(to bottom,#000 80%,transparent 99%);mask-image:linear-gradient(to bottom,#000 80%,transparent 99%)';
+  }
 }
