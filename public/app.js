@@ -172,6 +172,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 const ICON_NOTE = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>';
 const ICON_SOFA = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3z"/><path d="M5 17v2M19 17v2"/></svg>';
 const ICON_FACE = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10.5" r="1" fill="currentColor"/><circle cx="15" cy="10.5" r="1" fill="currentColor"/><path d="M8.5 15c1 1.2 2.1 1.8 3.5 1.8s2.5-.6 3.5-1.8"/></svg>';
+const ICON_MUSIC = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l11-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>';
 const iconBtn = (svg, label) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'rm-ib'; b.innerHTML = svg; b.title = label; b.setAttribute('aria-label', label); return b; };
 
 function itemEl(it, idx) {
@@ -223,6 +224,9 @@ function enterRoom(id, a, mine) {
   const sb = songBlock(a.songId, a.clipStart, a.clipEnd);
   if (sb) {
     sb.classList.add('rm-song'); bar.appendChild(sb);
+    const bSong = iconBtn(ICON_MUSIC, t('room_song'));   // спрятать/показать плеер (музыка при этом не прерывается)
+    bSong.addEventListener('click', () => sb.classList.toggle('hid'));
+    dock.insertBefore(bSong, dock.children[1] || null);
     setTimeout(() => { const pb = sb.querySelector('button'); if (pb && !overlay.hidden) { pb.dataset.auto = '1'; pb.click(); } }, 60);   // музыка включается при входе
   }
 }
