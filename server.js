@@ -3,6 +3,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const newyear = require('./newyear-server.js');
 
 const PORT = process.env.PORT || 3000;
 const ITUNES = process.env.ITUNES_BASE || 'https://itunes.apple.com';
@@ -377,6 +378,7 @@ function serveStatic(req, res, url) {
 
 const server = http.createServer((req, res) => {
   const url = req.url || '/';
+    if (url.startsWith('/api/newyear')) return newyear(req, res, url, { db, hash, save });
   if (url.startsWith('/api/')) api(req, res, url.split('?')[0]).catch(() => send(res, 500, { error: 'server error' }));
   else serveStatic(req, res, url);
 });

@@ -1,6 +1,7 @@
 {
   "max": 10,
   "items": [
+    { "id": "dragon", "file": "dragon.png" },
     {
       "id": "bear",
       "file": "bear.png"
