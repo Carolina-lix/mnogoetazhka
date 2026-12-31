@@ -1,0 +1,12 @@
+.ny { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.ny-tree { position: absolute; left: 1%; bottom: 4%; height: 64%; filter: brightness(.85) drop-shadow(0 6px 6px rgba(0,0,0,.5)); }
+.ny-gift { position: absolute; left: 11%; bottom: 2%; width: 15%; padding: 0; border: 0; background: none; cursor: pointer; pointer-events: auto; }
+.ny-gift img { display: block; width: 100%; }
+.ny-gift:hover { transform: scale(1.08); }
+.ny-fire { position: fixed; inset: 0; z-index: 100; pointer-events: none; }
+.ny-modal { position: fixed; inset: 0; z-index: 90; background: rgba(5,8,14,.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.ny-card { text-align: center; }
+.ny-card h2 { padding: 0 24px; }
+.ny-box { width: 110px; }
+.ny-pet { display: block; width: 85%; margin: 6px auto; }
+.ny-toast { position: fixed; z-index: 101; left: 50%; bottom: 40px; transform: translateX(-50%); width: max-content; max-width: 90vw; background: #2b2418; color: #f2e6cf; border: 1px solid #ffcf7a; border-radius: 6px; padding: 10px 18px; text-align: center; }
