@@ -1,7 +1,7 @@
 // Новогодняя акция. Время берётся с сервера, киевское (UTC+2).
 const T = s => Date.parse(s + '+02:00');
 const START = T('2026-12-31T18:00:00'), OPEN = T('2027-01-01T00:00:00');
-const CLOSE = T('2027-01-01T12:00:00'), END = T('2027-01-01T23:59:00');
+const CLOSE = T('2027-01-01T12:00:00'), END = T('2027-01-01T00:00:00');
 
 module.exports = function (req, res, url, { db, hash, save }) {
   const send = (code, o) => { res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
